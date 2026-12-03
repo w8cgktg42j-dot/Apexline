@@ -88,6 +88,46 @@ body.autogas #bGas{display:none}
 #fatal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:24px;text-align:center}
 @media (max-width:760px),(max-height:520px){.pbtn{width:92px;height:92px}#map{width:100px;height:100px}#spd{font-size:50px}h1{font-size:40px}#msg.big{font-size:72px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---- v2 look: home, garage, settings, pause ---- */
+:root{--panel:rgba(12,14,18,.78);--glow:rgba(255,90,31,.35)}
+.card{background:linear-gradient(160deg,rgba(26,29,36,.82),rgba(10,12,16,.82));box-shadow:0 18px 50px rgba(0,0,0,.45)}
+#menu{align-items:flex-end;background:linear-gradient(90deg,rgba(6,8,11,.82) 0,rgba(6,8,11,.35) 42%,transparent 70%)}
+.home{width:min(400px,100%);padding:8px 4px 8px calc(var(--sl) + 8px);align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.home h1{font-size:64px}.home .sub{margin:0 0 6px}
+.curcar{border-left:3px solid var(--accent);padding:6px 0 6px 14px;margin:4px 0 8px}
+.curcar small{display:block;color:var(--muted);font:600 13px var(--disp);letter-spacing:.16em;text-transform:uppercase}
+.curcar b{display:block;font:700 34px/1.05 var(--disp);letter-spacing:.02em}
+.curcar i{font-style:normal;color:var(--muted);font-size:13px}
+.navrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.primary{background:linear-gradient(180deg,#ff7a3d,#f0480f);box-shadow:0 6px 22px var(--glow)}
+.ghost{background:rgba(255,255,255,.05)}.ghost:active{background:rgba(255,255,255,.12)}
+.ghost.sm{width:auto;margin:0;padding:7px 14px;font-size:15px}
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.gtop h2{font:700 34px var(--disp);letter-spacing:.06em;text-transform:uppercase;margin:0}
+.optcard{margin:auto;width:min(560px,100%)}
+#garage{padding:0}
+.gwrap{display:grid;grid-template-columns:minmax(300px,400px) 1fr;grid-template-rows:100%;gap:14px;width:100%;height:100%;padding:calc(var(--st) + 14px) calc(var(--sr) + 14px) calc(var(--sb) + 14px) calc(var(--sl) + 14px)}
+.glist{overflow:auto;padding:16px}
+.gbrand{font:700 14px var(--disp);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin:14px 0 6px;display:flex;align-items:center;gap:8px}
+.gbrand::after{content:'';flex:1;height:1px;background:var(--line)}
+.grow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:10px 12px;margin:4px 0;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.04)}
+.grow.on{border-color:var(--accent);background:rgba(255,90,31,.14)}
+.grow.sel{outline:1px solid rgba(255,255,255,.35)}
+.grow.lock{opacity:.55}
+.grow b{display:block;font:600 19px var(--disp);letter-spacing:.03em}.grow small{color:var(--muted);font-size:12px}
+.grow em{font-style:normal;font:600 12px var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.grow.on em{color:var(--accent)}
+.gdetail{align-self:end;justify-self:end;width:min(520px,100%);max-height:52%;overflow:auto;padding:16px}
+.gdetail h3{font:700 32px/1 var(--disp);letter-spacing:.03em;margin:0}.gdetail .br{color:var(--accent);font:700 13px var(--disp);letter-spacing:.2em;text-transform:uppercase}
+.spec{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.spec div{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:rgba(255,255,255,.04)}
+.spec small{display:block;color:var(--muted);font:600 11px var(--disp);letter-spacing:.14em;text-transform:uppercase}.spec b{font:700 20px var(--disp)}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--line);font:600 15px var(--disp);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.tabs button.on{background:var(--ink);color:#0e1013}
+.pausecard{margin:auto;width:min(520px,100%);text-align:left}
+.ptabs{margin:0 0 10px}.ptabs button{flex:1}
+#pBody .row{margin:9px 0}
+@media (max-width:820px){.gwrap{grid-template-columns:1fr;grid-template-rows:42% 1fr}.gdetail{align-self:stretch;max-height:none}.home h1{font-size:46px}}
 </style>
 </head>
 <body>
@@ -96,26 +136,37 @@ body.autogas #bGas{display:none}
 <div id="fatal" hidden><p>Fehler</p></div>
 
 <div id="menu" class="overlay" hidden>
-  <div class="card">
+  <div class="home">
     <h1>Apex<span>line</span></h1>
-    <p class="sub">3D-Rennspiel mit eigenem Rundkurs. 3 Runden gegen 5 Gegner.</p>
-    <div class="cars" id="cars"></div>
-    <div id="imp" hidden style="margin:6px 2px 0;font-size:12px"><button type="button" id="impBtn" class="carcard" style="width:auto;display:inline-block;padding:8px 12px">Eigene Autos importieren (.glb / Profil)</button> <button type="button" id="impDel" class="carcard" style="width:auto;display:inline-block;padding:8px 12px;opacity:.7">Entfernen</button><input type="file" id="impFile" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden><div id="impNote" style="opacity:.7;margin-top:4px"></div><div style="opacity:.5;margin-top:4px;line-height:1.4">Die Modelldateien bleiben nur auf diesem Gerät. Du brauchst eigene Dateien und musst die Lizenz des jeweiligen Modells beachten.</div></div>
+    <p class="sub">3D-Rennspiel &middot; 3 Runden gegen 5 Gegner</p>
+    <div class="curcar" id="curCar"></div>
+    <button class="primary" id="bStart" type="button">Rennen starten</button>
+    <div class="navrow"><button class="ghost" id="bGarage" type="button">Fuhrpark</button><button class="ghost" id="bOpts" type="button">Einstellungen</button></div>
+  </div>
+</div>
+
+<div id="garage" class="overlay" hidden>
+  <div class="gwrap">
+    <div class="glist card"><div class="gtop"><h2>Fuhrpark</h2><button class="ghost sm" id="gClose" type="button">Zurück</button></div><div id="gcars"></div></div>
+    <div class="gdetail card" id="gdetail"></div>
+  </div>
+</div>
+
+<div id="opts" class="overlay" hidden>
+  <div class="card optcard">
+    <div class="gtop"><h2>Einstellungen</h2><button class="ghost sm" id="oClose" type="button">Fertig</button></div>
     <div class="opts">
       <div class="row"><label>Gegner</label><div class="seg" id="sDiff"></div></div>
       <div class="row"><label>Lenkung</label><div class="seg" id="sSteer"></div></div>
-      <div class="row"><label>Fahrhilfe</label><div class="seg" id="sAssist"></div></div>
       <div class="row"><label>Rennlinie</label><div class="seg" id="sLine"></div></div>
       <div class="row"><label>Lenkhilfe</label><div class="seg" id="sLA"></div></div>
       <div class="row"><label>Bremshilfe</label><div class="seg" id="sAB"></div></div>
       <div class="row"><label>Gas</label><div class="seg" id="sGas"></div></div>
       <div class="row"><label>Grafik</label><div class="seg" id="sQual"></div></div>
     </div>
-    <button class="ghost" id="bSetup" type="button">Fahrzeug-Setup</button>
-    <div id="setup" hidden><div id="setupRows"></div><button class="ghost" id="bSetupReset" type="button">Zurücksetzen</button></div>
-    <button class="primary" id="bStart" type="button">Rennen starten</button>
+    <div id="imp" hidden style="margin:6px 2px 0;font-size:12px"><button type="button" id="impBtn" class="carcard" style="width:auto;display:inline-block;padding:8px 12px">Eigene Autos importieren (.glb / Profil / Katalog)</button> <button type="button" id="impDel" class="carcard" style="width:auto;display:inline-block;padding:8px 12px;opacity:.7">Entfernen</button><input type="file" id="impFile" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden><div id="impNote" style="opacity:.7;margin-top:4px"></div><div style="opacity:.5;margin-top:4px;line-height:1.4">Die Modelldateien bleiben nur auf diesem Gerät. Du brauchst eigene Dateien und musst die Lizenz des jeweiligen Modells beachten.</div></div>
     <p class="hint" id="tiltNote">Neigung braucht einen freigegebenen Bewegungssensor und funktioniert nicht in jeder Umgebung.</p>
-    <p class="hint">Touch: Pfeile links lenken, rechts bremsen (bei manuellem Gas auch Gas). Tastatur: Pfeiltasten oder WASD, C Kamera, R zurücksetzen, P Pause.</p>
+    <p class="hint">Touch: Pfeile links lenken, rechts bremsen (bei manuellem Gas auch Gas). Tastatur: Pfeiltasten oder WASD, C Kamera, R zurücksetzen, P Pause. Fahrhilfen und Setup stellst du pro Auto im Fuhrpark oder in der Pause ein.</p>
   </div>
 </div>
 
@@ -139,8 +190,10 @@ body.autogas #bGas{display:none}
   </div>
 </div>
 
-<div id="pause" class="overlay" hidden><div class="card"><h1 style="font-size:44px">Pause</h1><div class="btns" style="margin-top:16px">
-  <button class="primary" id="bResume" type="button">Weiterfahren</button><button class="ghost" id="bMenu2" type="button">Zum Menü</button></div></div></div>
+<div id="pause" class="overlay" hidden><div class="card pausecard"><h1 style="font-size:40px;text-align:center">Pause</h1>
+  <div class="btns" style="margin:14px 0"><button class="primary" id="bResume" type="button">Weiterfahren</button></div>
+  <div class="ptabs seg" id="pTabs"></div><div id="pBody"></div>
+  <div class="btns" style="margin-top:14px"><button class="ghost" id="bMenu2" type="button">Zum Menü</button></div></div></div>
 <div id="finish" class="overlay" hidden><div class="card"><h2 id="finTitle">Ziel</h2><div id="finBest"></div><ol id="finList"></ol>
   <div class="btns"><button class="primary" id="bAgain" type="button">Nochmal fahren</button><button class="ghost" id="bMenu" type="button">Zum Menü</button></div></div></div>
 
@@ -350,13 +403,14 @@ function tyreForce(alpha, D, B) {
 function stepCar(c, inp, surfMu, dt) {
   const s = c.spec, m = s.mass;
   const speed = Math.hypot(c.vx, c.vy);
+  const esp = inp.esp !== undefined ? !!inp.esp : !!inp.assist, tc = inp.tc !== undefined ? !!inp.tc : !!inp.assist, abs = inp.abs !== undefined ? !!inp.abs : !!inp.assist;   // driver aids, each on its own
   const sgn = clamp(c.vx / 1.2, -1, 1);
 
   // steering limited to what the tyres can use at this speed
   const aLatMax = s.mu * surfMu * G * (1 + s.downforce * c.vx * c.vx / (s.mass * G) * 0.8) * 0.92;
   const lim = Math.min(0.52, s.L * aLatMax / (c.vx * c.vx + 9) + 0.03);
   let delta = inp.steer * lim;
-  if (inp.assist && c.vx > 6) {
+  if (esp && c.vx > 6) {
     const beta = Math.atan2(c.vy, Math.abs(c.vx));
     const gain = clamp((Math.abs(beta) - 0.05) / 0.12, 0, 1);
     delta += clamp(beta * 1.1, -0.22, 0.22) * gain;
@@ -388,7 +442,7 @@ function stepCar(c, inp, surfMu, dt) {
   const Df = s.mu * surfMu * Fzf * 0.93, Dr = s.mu * surfMu * Fzr;   // front a touch weaker: safe understeer
 
   // brake force distribution: the rear never gets more than it can hold, so the car stays straight under braking
-  const Fbrk = brake * s.brakeF, capF = inp.assist ? 0.82 : 0.97, capR = inp.assist ? 0.5 : 0.7;
+  const Fbrk = brake * s.brakeF, capF = abs ? 0.82 : 0.97, capR = abs ? 0.5 : 0.7;
   const FbF = Math.min(Fbrk * s.brakeBias, Df * capF), FbR = Math.min(Fbrk * (1 - s.brakeBias), Dr * capR);
 
   // longitudinal tyre forces (friction circle)
@@ -396,9 +450,9 @@ function stepCar(c, inp, surfMu, dt) {
   const FdF = Fdrive * fs, FdR = Fdrive - FdF;
   let Fxr = FdR - FbR * sgn;
   let Fxf = FdF - FbF * sgn;
-  const tcl = inp.assist ? 0.86 : 0.98;                 // traction control / ABS when assists are on
-  const Fxr_c = clamp(Fxr, -Dr * tcl, Dr * tcl);
-  const Fxf_c = clamp(Fxf, -Df * tcl, Df * tcl);
+  const tcl = tc ? 0.86 : 0.98, abl = abs ? 0.86 : 0.98;      // traction control limits drive force, ABS limits brake force
+  const Fxr_c = clamp(Fxr, -Dr * abl, Dr * tcl);
+  const Fxf_c = clamp(Fxf, -Df * abl, Df * tcl);
   c.spin = Fdrive > 0 && ((FdR > 0 && Math.abs(Fxr) > Dr * 0.92) || (FdF > 0 && Math.abs(Fxf) > Df * 0.92)) ? 1 : 0;
   c.lockup = Math.abs(Fxf) > Df * 0.98 ? 1 : 0;
 
@@ -424,7 +478,7 @@ function stepCar(c, inp, surfMu, dt) {
   c.ay = Fy / m - c.vx * c.w;
   let wdot = Mz / s.Iz;
   wdot -= c.w * 4 * Math.exp(-speed / 6);          // low-speed yaw damping
-  if (brake > 0.1 && c.vx > 8) wdot -= c.w * (inp.assist ? 2.4 : 1.2) * brake;   // braking stability (like ESC / trail-braking balance)
+  if (brake > 0.1 && c.vx > 8) wdot -= c.w * (esp ? 2.4 : 1.2) * brake;   // braking stability (like ESC / trail-braking balance)
 
   c.vx += c.ax * dt;
   c.vy += c.ay * dt;
@@ -651,11 +705,18 @@ function impValidate(o) {
   const id = 'u' + info.bytes; info.id = id; s.id = id; s.model = id; s.remote = true;
   return { id, info, spec: s };
 }
+const IMP_CAT = {};                                      // names/brands for cars by model file size, from a catalog file the user imports
+function impCatValidate(o) {
+  if (!o || o.format !== 'apexline-catalog-v1' || !Array.isArray(o.cars) || o.cars.length > 500) throw new Error('catalog');
+  const clean = (s, n) => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, n);
+  return o.cars.map((c) => ({ bytes: Math.round(impNum(c.bytes, 100000, 400000000)), name: clean(c.name, 40), brand: clean(c.brand, 24) })).filter((c) => c.name);
+}
 const IMP_CUSTOM = [];                                   // validated profiles loaded from files
 const impProfiles = () => (typeof PROFILES !== 'undefined' ? PROFILES : []).concat(IMP_CUSTOM);
 function impNiceName(fn) { return fn.replace(/\.glb$/i, '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30) || 'Eigenes Auto'; }
 function impRegister(p, name) {
   if (CAR_SPECS.some((c) => c.model === p.id)) return;
+  const cat = IMP_CAT[p.info.bytes]; if (cat) name = cat.name;
   MODEL_SIDE[p.id] = Object.assign({}, p.info, { local: true });
   const s = Object.assign({}, p.spec, { name }); s.L = s.a + s.b; CAR_SPECS.push(s);
 }
@@ -663,11 +724,12 @@ async function impLoadAll() {
   if (!window.indexedDB) return;
   try {
     const keys = await impTx('readonly', (st) => st.getAllKeys());
+    try { const cr = await impTx('readonly', (st) => st.get('catalog')); if (cr && cr.catalog) impCatValidate(cr.catalog).forEach((c) => { IMP_CAT[c.bytes] = c; }); } catch (e) { console.warn(e); }
     for (const k of keys || []) if (String(k).startsWith('prof:')) {
       try { const rec = await impTx('readonly', (st) => st.get(k)); IMP_CUSTOM.push(impValidate(rec.profile)); } catch (e) { console.warn(e); }
     }
     for (const k of keys || []) {
-      if (String(k).startsWith('prof:')) continue;
+      if (String(k).startsWith('prof:') || k === 'catalog') continue;
       const rec = await impTx('readonly', (st) => st.get(k)), p = impProfiles().find((q) => q.id === k);
       if (p && rec) impRegister(p, rec.name);
     }
@@ -678,7 +740,14 @@ async function impAdd(files) {
   for (const f of files.filter((x) => /\.json$/i.test(x.name))) {                  // profile files first, so their cars can be matched below
     try {
       if (f.size > 100000) throw new Error('size');
-      const o = impValidate(JSON.parse(await f.text()));
+      const raw = JSON.parse(await f.text());
+      if (raw && raw.format === 'apexline-catalog-v1') {
+        const list = impCatValidate(raw); list.forEach((c) => { IMP_CAT[c.bytes] = c; });
+        await impTx('readwrite', (st) => st.put({ catalog: JSON.parse(JSON.stringify(raw)) }, 'catalog'));
+        CAR_SPECS.forEach((s) => { const p = impProfiles().find((q) => q.id === s.model); if (p && IMP_CAT[p.info.bytes]) s.name = IMP_CAT[p.info.bytes].name; });
+        msg.push(f.name + ': Katalog mit ' + list.length + ' Autos gespeichert'); continue;
+      }
+      const o = impValidate(raw);
       await impTx('readwrite', (st) => st.put({ profile: JSON.parse(JSON.stringify({ format: 'apexline-car-v1', info: o.info, spec: o.spec })) }, 'prof:' + o.id));
       if (!IMP_CUSTOM.some((q) => q.id === o.id)) IMP_CUSTOM.push(o); msg.push(f.name + ': Profil gespeichert, jetzt die zugehörige .glb importieren');
     } catch (e) { msg.push(f.name + ': ungültiges Profil'); }
@@ -699,7 +768,7 @@ async function impReadBlob(id) {
 }
 function impClear() {
   return impTx('readwrite', (st) => st.clear()).then(() => {
-    IMP_CUSTOM.length = 0;
+    IMP_CUSTOM.length = 0; for (const k in IMP_CAT) delete IMP_CAT[k];
     for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (CAR_SPECS[i].remote) { delete MODEL_CACHE[CAR_SPECS[i].model]; delete MODEL_INFO[CAR_SPECS[i].model]; CAR_SPECS.splice(i, 1); }
   });
 }
@@ -714,7 +783,7 @@ function initImports() {
     note.textContent = (r.ok ? r.ok + ' Auto(s) hinzugefügt. ' : '') + r.msg.join(' · '); buildMenu();
   });
   $('impDel').addEventListener('click', async () => { await impClear(); SET.car = 0; saveSet(); note.textContent = 'Importierte Autos entfernt.'; buildMenu(); prepareGrid(); });
-  impLoadAll().then(() => { buildMenu(); });
+  impLoadAll().then(() => { if (typeof restoreCar === 'function') restoreCar(); buildMenu(); });
 }
 
 /* ===== Part 1: setup, sky, textures, track meshes ===== */
@@ -726,7 +795,9 @@ const SET = { car: 0, diff: 1, assist: true, autogas: true, showLine: true, line
 try { Object.assign(SET, JSON.parse(localStorage.getItem('apexline') || '{}')); } catch (e) {}
 const SETUP_DEF = { camber: 2.5, press: 2.0, wing: 5, bias: 68, spring: 5 };
 const SETUP_RANGE = { camber: [1, 4, 0.1, 'Sturz', '°', -1], press: [1.6, 2.4, 0.05, 'Reifendruck', ' bar', 1], wing: [0, 10, 1, 'Heckflügel', '', 1], bias: [58, 76, 1, 'Bremsbalance vorn', ' %', 1], spring: [1, 9, 1, 'Federung', '', 1] };
-const getSetup = (i) => Object.assign({}, SETUP_DEF, (SET.setup || {})[i] || {});
+const carKey = (i) => (CAR_SPECS[i] && CAR_SPECS[i].id) || String(i);        // settings are saved per car id, so adding cars never shifts them
+const getSetup = (i) => Object.assign({}, SETUP_DEF, (SET.setup || {})[carKey(i)] || {});
+const getAids = (i) => Object.assign({ esp: true, tc: true, abs: true }, (SET.aids || {})[carKey(i)] || {});
 function tunedSpec(base, i) {                                    // setup values change the real physics
   const u = getSetup(i), s = Object.assign({}, base);
   s.mu = base.mu * (1 - 0.012 * (u.camber - 2.5) ** 2 - 0.15 * (u.press - 2.0) ** 2);
@@ -1674,7 +1745,8 @@ function updatePlayer(dt) {
   const thrT = SET.autogas ? (brk ? 0 : 1) : (gas ? 1 : 0);
   ctl.thr += Math.max(-8 * dt, Math.min(4 * dt, thrT - ctl.thr));
   ctl.brk += Math.max(-8 * dt, Math.min(6 * dt, (brk ? 1 : 0) - ctl.brk));
-  let inp = { steer: ctl.steer, throttle: ctl.thr, brake: ctl.brk, assist: SET.assist };
+  const aids = getAids(SET.car);
+  let inp = { steer: ctl.steer, throttle: ctl.thr, brake: ctl.brk, esp: aids.esp, tc: aids.tc, abs: aids.abs };
   if (!cdOn) {
     if (state === 'finished') {                                  // coast and follow the track
       const ahead = poseAt(loc.s + 25, 0), want = Math.atan2(ahead.x - P.x, ahead.z - P.z);
@@ -1945,7 +2017,7 @@ function updateCamera(dt) {
     camera.position.set(P.x + Math.sin(a) * r, 2.3, P.z + Math.cos(a) * r);
     const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
     const off = camera.aspect > 1.1 ? 3.0 : 0;
-    camera.lookAt(P.x - right.x * off, 0.9, P.z - right.z * off); camera.fov = 45; camera.updateProjectionMatrix(); return;
+    camera.lookAt(P.x - right.x * off, $('garage').hidden ? 0.9 : -0.35, P.z - right.z * off); camera.fov = 45; camera.updateProjectionMatrix(); return;
   }
   const v = Math.hypot(P.vx, P.vy), sp = Math.sin(P.phi), co = Math.cos(P.phi);
   let target = P.phi;
@@ -2064,59 +2136,121 @@ function enableTilt() {
 function setState(s) {
   state = s;
   $('menu').hidden = s !== 'menu'; $('hud').hidden = s === 'menu';
-  $('pause').hidden = s !== 'paused'; if (s !== 'finished') $('finish').hidden = true;
+  $('pause').hidden = s !== 'paused'; if (s === 'paused') buildPause(); if (s !== 'menu') { $('garage').hidden = true; $('opts').hidden = true; }
+  if (s !== 'finished') $('finish').hidden = true;
 }
 function pickCar(i) {
   const c = CAR_SPECS[i], ready = !c.remote || (MODEL_CACHE[c.model] && MODEL_INFO[c.model]);
-  const done = () => { SET.car = i; saveSet(); buildMenu(); prepareGrid(); if (!$('setup').hidden) buildSetup(); };
+  const done = () => { SET.car = i; SET.carId = c.id; saveSet(); loadMsg = ''; buildMenu(); prepareGrid(); refreshPanels(); };
   if (ready) return done();
   if (MODEL_LOADING[c.model]) return;
-  const card = $('cars').children[i], tag = card && card.querySelector('small'), old = tag ? tag.textContent : '';
-  if (card) card.classList.add('loading');
-  const show = (t) => { if (tag) tag.textContent = t; };
-  show('Lade ...');
-  fetchModel(c.model, (p) => show('Lade ' + Math.round(p * 100) + ' %'))
+  loadMsg = 'Lade ...'; refreshPanels();
+  fetchModel(c.model, (p) => { loadMsg = 'Lade ' + Math.round(p * 100) + ' %'; const e = $('gLoad'); if (e) e.textContent = loadMsg; })
     .then(() => done())
-    .catch((e) => { console.warn(e); show('Laden fehlgeschlagen'); if (card) card.classList.remove('loading'); setTimeout(() => show(old), 3500); });
+    .catch((e) => { console.warn(e); loadMsg = 'Laden fehlgeschlagen'; refreshPanels(); setTimeout(() => { loadMsg = ''; refreshPanels(); }, 3500); });
 }
-function buildMenu() {
-  const wrap = $('cars'); wrap.innerHTML = '';
-  const hideOwn = CAR_SPECS.some((c) => c.model);           // own invented cars stay as AI opponents; hidden once real models exist
-  CAR_SPECS.forEach((c, i) => {
-    if (hideOwn && !c.model) return;
-    const b = document.createElement('button'); b.className = 'carcard' + (i === SET.car ? ' on' : ''); b.type = 'button';
-    const bars = ['Leistung', 'Grip', 'Stabilität'].map((l, k) => '<div class="bar"><span>' + l + '</span><i><u style="width:' + c.stats[k] * 20 + '%"></u></i></div>').join('');
-    b.innerHTML = '<span class="sw" style="background:#' + c.color.toString(16).padStart(6, '0') + '"></span><b>' + c.name + '</b><small>' + c.tag + '</small>' + bars;
-    b.addEventListener('click', () => pickCar(i));
-    wrap.appendChild(b);
+function restoreCar() { const k = CAR_SPECS.findIndex((c) => c.id === SET.carId); if (k >= 0 && k !== SET.car) pickCar(k); }
+let loadMsg = '', gSel = null, gTab = 'data', pTab = 'aids';
+const brandOf = (c) => { const n = c.brand || String(c.name || '').split(' ')[0]; return n === 'VW' ? 'Volkswagen' : n; };
+const shortName = (name, br) => (String(name).startsWith(br + ' ') ? String(name).slice(br.length + 1) : String(name));
+const DRIVE_N = { rwd: 'Hinterrad', fwd: 'Vorderrad', awd: 'Allrad' };
+const SOUND_N = { v4: 'Vierzylinder', i4: 'Reihenvierzylinder', i5: 'Reihenfünfzylinder', v6: 'V6', flat6: 'Boxer-6', i6: 'Reihensechszylinder', v8: 'V8', v10: 'V10', v12: 'V12', w16: 'W16', flat4: 'Boxer-4', ev: 'Elektro' };
+function garageEntries() {
+  const hideOwn = CAR_SPECS.some((c) => c.model), out = [], have = new Set(CAR_SPECS.map((c) => c.model));
+  CAR_SPECS.forEach((c, i) => { if (!(hideOwn && !c.model)) out.push({ key: 'i' + i, i, c, name: c.name, brand: brandOf(c), owned: true }); });
+  impProfiles().forEach((p) => { if (have.has(p.id)) return; const cat = IMP_CAT[p.info.bytes]; out.push({ key: 'b' + p.info.bytes, i: -1, c: p.spec, name: cat ? cat.name : 'Fahrzeug (Datei fehlt)', brand: cat && cat.brand ? cat.brand : cat ? brandOf({ name: cat.name }) : 'Weitere', owned: false }); });
+  return out;
+}
+function specGrid(c) {
+  const kw = Math.round(c.power / 900), top = c.vlim ? c.vlim : c.gearTops[c.gearTops.length - 1];
+  const cells = [['Leistung', kw + ' kW / ' + Math.round(kw * 1.36) + ' PS'], ['Gewicht', c.mass + ' kg'], ['Antrieb', DRIVE_N[c.drive || 'rwd']], ['Spitze', top + ' km/h' + (c.vlim ? ' (abgeregelt)' : '')], ['kg pro PS', (c.mass / (kw * 1.36)).toFixed(1)], ['Klang', SOUND_N[c.sound] || c.sound]];
+  return '<div class="spec">' + cells.map((x) => '<div><small>' + x[0] + '</small><b>' + x[1] + '</b></div>').join('') + '</div>';
+}
+function statBars(c) { return ['Leistung', 'Grip', 'Stabilität'].map((l, k) => '<div class="bar"><span>' + l + '</span><i><u style="width:' + c.stats[k] * 20 + '%"></u></i></div>').join(''); }
+function mkSeg(el, vals, cur, cb) {
+  el.innerHTML = '';
+  vals.forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = v[0]; b.className = v[1] === cur ? 'on' : ''; b.addEventListener('click', () => { cb(v[1]); }); el.appendChild(b); });
+}
+function applyLive() { if (P && state === 'paused') { const s = tunedSpec(CAR_SPECS[SET.car], SET.car); P.spec = s; } }
+function buildAids(box) {
+  box.innerHTML = ''; const a = getAids(SET.car);
+  [['esp', 'ESP (Stabilität)'], ['tc', 'TC (Traktion)'], ['abs', 'ABS (Bremsen)']].forEach((k) => {
+    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<label>' + k[1] + '</label><div class="seg"></div>'; box.appendChild(row);
+    mkSeg(row.querySelector('.seg'), [['An', true], ['Aus', false]], a[k[0]], (v) => { SET.aids = SET.aids || {}; SET.aids[carKey(SET.car)] = Object.assign({}, getAids(SET.car), { [k[0]]: v }); saveSet(); buildAids(box); });
   });
-  const seg = (id, vals, cur, cb) => {
-    const el = $(id); el.innerHTML = '';
-    vals.forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = v[0]; b.className = v[1] === cur ? 'on' : ''; b.addEventListener('click', () => { cb(v[1]); saveSet(); buildMenu(); }); el.appendChild(b); });
-  };
+  const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Gilt nur für dieses Auto und wird gespeichert.'; box.appendChild(h);
+}
+function buildSetup(box) {
+  box.innerHTML = ''; const u = getSetup(SET.car);
+  Object.keys(SETUP_RANGE).forEach((k) => {
+    const r = SETUP_RANGE[k], row = document.createElement('div'); row.className = 'row';
+    const shown = (v) => (r[5] < 0 ? '-' : '') + (Number.isInteger(r[2]) ? v : (+v).toFixed(r[2] < 0.1 ? 2 : 1)) + r[4];
+    row.innerHTML = '<label>' + r[3] + '</label><input type="range" min="' + r[0] + '" max="' + r[1] + '" step="' + r[2] + '" value="' + u[k] + '" style="flex:1;margin:0 10px;accent-color:#ee6633"><span class="val" style="min-width:62px;text-align:right;font-size:13px">' + shown(u[k]) + '</span>';
+    const inp = row.querySelector('input'), val = row.querySelector('.val');
+    inp.addEventListener('input', () => { SET.setup = SET.setup || {}; SET.setup[carKey(SET.car)] = Object.assign({}, getSetup(SET.car), { [k]: +inp.value }); val.textContent = shown(+inp.value); saveSet(); applyLive(); });
+    inp.addEventListener('change', () => { if (state === 'menu') prepareGrid(); });
+    box.appendChild(row);
+  });
+  const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'ghost'; rb.textContent = 'Zurücksetzen';
+  rb.addEventListener('click', () => { if (SET.setup) delete SET.setup[carKey(SET.car)]; saveSet(); buildSetup(box); applyLive(); if (state === 'menu') prepareGrid(); });
+  box.appendChild(rb);
+}
+function buildGarage() {
+  const list = $('gcars'), det = $('gdetail'); list.innerHTML = '';
+  const es = garageEntries(); if (!gSel || !es.some((e) => e.key === gSel)) gSel = 'i' + SET.car;
+  const brands = {}; es.forEach((e) => { (brands[e.brand] = brands[e.brand] || []).push(e); });
+  Object.keys(brands).sort((x, y) => (x === 'Weitere') - (y === 'Weitere') || x.localeCompare(y)).forEach((br) => {
+    const h = document.createElement('div'); h.className = 'gbrand'; h.textContent = br; list.appendChild(h);
+    brands[br].sort((x, y) => x.name.localeCompare(y.name)).forEach((e) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'grow' + (e.owned && e.i === SET.car ? ' on' : '') + (e.key === gSel ? ' sel' : '') + (e.owned ? '' : ' lock');
+      b.innerHTML = '<span><b>' + shortName(e.name, br) + '</b><small>' + (e.c.tag || '') + '</small></span><em>' + (!e.owned ? 'Nicht im Fuhrpark' : e.i === SET.car ? 'Gewählt' : '') + '</em>';
+      b.addEventListener('click', () => { gSel = e.key; if (e.owned) { gTab = gTab; pickCar(e.i); } buildGarage(); });
+      list.appendChild(b);
+    });
+  });
+  const e = es.find((x) => x.key === gSel) || es[0]; if (!e) { det.innerHTML = ''; return; }
+  det.innerHTML = '<div class="br">' + e.brand + '</div><h3>' + shortName(e.name, e.brand) + '</h3>' + statBars(e.c) + specGrid(e.c) + '<div id="gLoad" class="hint">' + loadMsg + '</div>';
+  if (!e.owned) {
+    det.insertAdjacentHTML('beforeend', '<p class="hint">Dieses Auto ist noch nicht im Fuhrpark. Importiere die passende .glb-Datei unter Einstellungen, dann ist es sofort fahrbereit.</p>');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ghost'; bt.textContent = 'Datei importieren'; bt.addEventListener('click', () => { $('impFile').click(); }); det.appendChild(bt); return;
+  }
+  if (e.i !== SET.car) return;
+  const tabs = document.createElement('div'); tabs.className = 'tabs'; det.appendChild(tabs);
+  const body = document.createElement('div'); det.appendChild(body);
+  [['aids', 'Fahrhilfen'], ['setup', 'Setup']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = gTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { gTab = t[0]; buildGarage(); }); tabs.appendChild(b); });
+  if (gTab !== 'setup') gTab = 'aids';
+  (gTab === 'setup' ? buildSetup : buildAids)(body);
+  const go = document.createElement('button'); go.type = 'button'; go.className = 'primary'; go.style.marginTop = '12px'; go.textContent = 'Rennen starten'; go.addEventListener('click', startRace); det.appendChild(go);
+}
+function buildPause() {
+  const tabs = $('pTabs'), body = $('pBody'); tabs.innerHTML = '';
+  [['aids', 'Fahrhilfen'], ['setup', 'Setup'], ['misc', 'Ton / Kamera']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = pTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { pTab = t[0]; buildPause(); }); tabs.appendChild(b); });
+  if (pTab === 'aids') buildAids(body);
+  else if (pTab === 'setup') buildSetup(body);
+  else {
+    body.innerHTML = '<div class="row"><label>Ton</label><div class="seg" id="pSnd"></div></div><div class="row"><label>Kamera</label><div class="seg" id="pCam"></div></div>';
+    mkSeg($('pSnd'), [['An', true], ['Aus', false]], !!SET.sound, (v) => { SET.sound = v; saveSet(); $('bSnd').classList.toggle('muted', !v); initAudio(); buildPause(); });
+    mkSeg($('pCam'), [['Hinten', 0], ['Weit', 1], ['Haube', 2]], camMode, (v) => { camMode = v; buildPause(); });
+  }
+}
+function refreshPanels() { if (!$('garage').hidden) buildGarage(); }
+function buildMenu() {
+  const c = CAR_SPECS[SET.car];
+  if (c) $('curCar').innerHTML = '<small>' + brandOf(c) + '</small><b>' + shortName(c.name, brandOf(c)) + '</b><i>' + (c.tag || '') + ' &middot; ' + Math.round(c.power / 900 * 1.36) + ' PS &middot; ' + DRIVE_N[c.drive || 'rwd'] + '</i>' + (loadMsg ? '<i> &middot; ' + loadMsg + '</i>' : '');
+  const seg = (id, vals, cur, cb) => mkSeg($(id), vals, cur, (v) => { cb(v); saveSet(); buildMenu(); });
   seg('sDiff', DIFF_NAMES.map((n, i) => [n, i]), SET.diff, (v) => { SET.diff = v; prepareGrid(); });
   seg('sSteer', [['Touch', false], ['Neigung', true]], !!SET.tilt, (v) => { SET.tilt = v; if (v) enableTilt(); else disableTilt(); });
-  seg('sAssist', [['An', true], ['Aus', false]], SET.assist, (v) => { SET.assist = v; });
   seg('sLine', [['An', true], ['Aus', false]], !!SET.showLine, (v) => { SET.showLine = v; if (lineMesh) lineMesh.visible = v; });
   seg('sLA', [['Aus', false], ['An', true]], !!SET.lineAssist, (v) => { SET.lineAssist = v; });
   seg('sAB', [['Aus', false], ['An', true]], !!SET.autobrake, (v) => { SET.autobrake = v; });
   seg('sGas', [['Automatisch', true], ['Manuell', false]], SET.autogas, (v) => { SET.autogas = v; document.body.classList.toggle('autogas', v); });
   seg('sQual', [['Hoch', 'high'], ['Normal', 'low']], SET.quality, (v) => { SET.quality = v; pixelRatio = Math.min(window.devicePixelRatio || 1, v === 'high' ? 2 : 1.25); resize(); });
 }
-function buildSetup() {
-  const box = $('setupRows'); box.innerHTML = ''; const u = getSetup(SET.car);
-  Object.keys(SETUP_RANGE).forEach((k) => {
-    const r = SETUP_RANGE[k], row = document.createElement('div'); row.className = 'row';
-    const shown = (v) => (r[5] < 0 ? '-' : '') + (Number.isInteger(r[2]) ? v : (+v).toFixed(r[2] < 0.1 ? 2 : 1)) + r[4];
-    row.innerHTML = '<label>' + r[3] + '</label><input type="range" min="' + r[0] + '" max="' + r[1] + '" step="' + r[2] + '" value="' + u[k] + '"><span class="val">' + shown(u[k]) + '</span>';
-    const inp = row.querySelector('input'), val = row.querySelector('.val');
-    inp.addEventListener('input', () => { SET.setup = SET.setup || {}; SET.setup[SET.car] = Object.assign({}, getSetup(SET.car), { [k]: +inp.value }); val.textContent = shown(+inp.value); saveSet(); });
-    inp.addEventListener('change', () => prepareGrid());
-    box.appendChild(row);
-  });
-}
-$('bSetup').addEventListener('click', () => { const p = $('setup'); p.hidden = !p.hidden; if (!p.hidden) buildSetup(); });
-$('bSetupReset').addEventListener('click', () => { if (SET.setup) delete SET.setup[SET.car]; saveSet(); buildSetup(); prepareGrid(); });
+const show = (id, on) => { $(id).hidden = !on; };
+$('bGarage').addEventListener('click', () => { gSel = 'i' + SET.car; show('menu', false); show('garage', true); buildGarage(); });
+$('gClose').addEventListener('click', () => { show('garage', false); show('menu', true); buildMenu(); });
+$('bOpts').addEventListener('click', () => { show('menu', false); show('opts', true); buildMenu(); });
+$('oClose').addEventListener('click', () => { show('opts', false); show('menu', true); refreshPanels(); });
 function bindHold(id, key) {
   const el = $(id);
   const on = (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} hold[key] = true; el.classList.add('on'); };
@@ -2126,7 +2260,7 @@ function bindHold(id, key) {
 }
 bindHold('bL', 'l'); bindHold('bR', 'r'); bindHold('bGas', 'gas'); bindHold('bBrk', 'brk');
 function pause(on) { if (on && state === 'racing') setState('paused'); else if (!on && state === 'paused') { state = 'racing'; $('pause').hidden = true; last = performance.now(); } }
-function startRace() { initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; }
+function startRace() { initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; $('garage').hidden = true; }
 $('bStart').addEventListener('click', startRace);
 $('bAgain').addEventListener('click', startRace);
 $('bMenu').addEventListener('click', () => { setState('menu'); prepareGrid(); showMsg('', 0); });
