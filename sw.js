@@ -9,7 +9,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(r).then((x) => { const c = x.clone(); caches.open(V).then((k) => k.put(r, c)); return x; }).catch(() => caches.match(r).then((m) => m || caches.match('index.html'))));
     return;
   }
-  if (same || /fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
+  if (same || /^(fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com)$/.test(u.hostname)) {
     e.respondWith(caches.match(r).then((m) => m || fetch(r).then((x) => { if (x.ok || x.type === 'opaque') { const c = x.clone(); caches.open(V).then((k) => k.put(r, c)); } return x; })));
   }
 });
