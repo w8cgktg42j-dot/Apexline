@@ -1689,12 +1689,25 @@ let toastT = 0;
 const WX = { grip: 1 };
 let pProf = null, lineOff = null, lineMesh = null;
 
-const AI_POOL = CAR_SPECS.filter((c) => !c.remote);          // opponents only use cars that are part of the page itself (no download needed)
+const CLASS_NAMES = ['Alltag', 'Sport', 'Supersport', 'Hypersport'], CLASS_LIM = [140, 250, 420];     // classes by power-to-weight (kW per tonne)
+const carClass = (c) => { const v = c.power / 900 / (c.mass / 1000); return CLASS_LIM.filter((l) => v >= l).length; };
+const carTop = (c) => c.vlim || c.gearTops[c.gearTops.length - 1];
+const carReady = (c) => !c.remote || !!(MODEL_CACHE[c.model] && MODEL_INFO[c.model]);
+function pickOpponents(pl) {                                    // five rivals from the player's class, with their own looks; only cars whose model is already loaded
+  const pc = carClass(pl), pool = CAR_SPECS.filter((c) => c !== pl && c.id !== pl.id && carReady(c));
+  const key = (c) => [Math.abs(carClass(c) - pc), c.model ? 0 : 1, Math.random()];
+  pool.sort((x, y) => { const a = key(x), b = key(y); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
+  const same = pool.filter((c) => carClass(c) === pc), out = (same.length >= 5 ? same : pool).slice(0, 5);
+  while (out.length < 5) out.push(out.length ? out[out.length % Math.max(1, out.length)] : pl);
+  return out;
+}
+const shortCar = (n) => String(n).replace(/[<>&"']/g, '');
+function oppSpec(c) { return c.L ? c : Object.assign({ L: c.a + c.b }, c); }
 function clearRacers() { racers.forEach((r) => scene.remove(r.mesh.root)); racers.length = 0; }
 function prepareGrid() {
   clearRacers();
   const spec = tunedSpec(CAR_SPECS[SET.car], SET.car);
-  const mult = DIFF[SET.diff];
+  const mult = DIFF[SET.diff], opps = state === 'menu' ? [] : pickOpponents(CAR_SPECS[SET.car]);
   let ai = 0;
   for (let slot = 0; slot < 6; slot++) {
     const s = -10 - 9 * slot, d = slot % 2 === 0 ? 3.3 : -3.3, pose = poseAt(s, d);
@@ -1703,9 +1716,10 @@ function prepareGrid() {
       player = { name: 'Du', mesh: buildCar(spec, spec.color), progress: s, finish: null, isPlayer: true, lapIdx: -1, sPrev: wrapS(s), d };
       racers.push(player);
     } else {
-      const sp = AI_POOL[(Math.max(0, AI_POOL.indexOf(CAR_SPECS[SET.car])) + 1 + ai) % AI_POOL.length], skill = [0.98, 0.96, 0.94, 0.92, 0.90][ai] * mult;
-      const prof = buildSpeedProfile(TRACK, 80 * skill, 12.2 * skill * skill, 19, 7);
-      racers.push({ name: AI_NAMES[ai], mesh: buildCar(sp, AI_COLORS[ai]), ai: { s, d, v: 0, base: d, tgt: d, prof, spec: sp }, progress: s, finish: null });
+      if (state === 'menu') { ai++; continue; }                                    // rivals are only built for a race
+      const sp = oppSpec(opps[ai]), skill = [0.98, 0.96, 0.94, 0.92, 0.90][ai] * mult;
+      const prof = buildSpeedProfile(TRACK, carTop(sp) / 3.6 * 0.97 * skill, sp.mu * G * 0.8 * skill * skill, 0.8 * sp.brakeF / sp.mass, 7);
+      racers.push({ name: AI_NAMES[ai], carName: sp.name, mesh: buildCar(sp, AI_COLORS[ai]), ai: { s, d, v: 0, base: d, tgt: d, prof, spec: sp, brk: Math.min(26, 0.9 * sp.mu * G) }, progress: s, finish: null });
       ai++;
     }
   }
@@ -1753,8 +1767,8 @@ function stepAI(r, dt) {
     a.tgt = Math.max(-HALF + 2.5, Math.min(HALF - 2.5, od + side * 3.6));
     if (gap < 9) target = Math.min(target, ov * 0.97);
   }
-  const accMax = Math.min(7.5, (a.spec.power * 0.9 / Math.max(a.v, 8) - 0.5 * a.v * a.v) / a.spec.mass);
-  if (target < a.v) { a.v = Math.max(target, a.v - 20 * dt); braking = a.v - target > 1; }
+  const accMax = Math.min(a.spec.maxDrive * 0.9, a.spec.power * 0.9 / Math.max(a.v, 8)) / a.spec.mass - a.spec.drag * a.v * a.v / a.spec.mass;
+  if (target < a.v) { a.v = Math.max(target, a.v - (a.brk || 20) * dt); braking = a.v - target > 1; }
   else a.v = Math.min(target, a.v + Math.max(0.3, accMax) * dt);
   a.braking = braking;
   a.s += a.v * dt;
@@ -1857,7 +1871,7 @@ function finishRace() {
   const list = done.concat(rest);
   const place = list.indexOf(player) + 1;
   $('finTitle').textContent = place === 1 ? 'Sieg!' : 'Platz ' + place;
-  $('finList').innerHTML = list.map((r, i) => '<li' + (r.isPlayer ? ' class="me"' : '') + '><b>' + (i + 1) + '</b><span>' + r.name + '</span><em>' + (r.finish !== null ? fmt(r.finish) : 'im Rennen') + '</em></li>').join('');
+  $('finList').innerHTML = list.map((r, i) => '<li' + (r.isPlayer ? ' class="me"' : '') + '><b>' + (i + 1) + '</b><span>' + r.name + (r.carName ? ' <small style="color:var(--muted)">' + shortCar(r.carName) + '</small>' : '') + '</span><em>' + (r.finish !== null ? fmt(r.finish) : 'im Rennen') + '</em></li>').join('');
   $('finBest').textContent = bestLap ? 'Beste Runde ' + fmt(bestLap) : '';
   setTimeout(() => { if (state === 'finished') $('finish').hidden = false; }, 1800);
 }
@@ -2179,13 +2193,20 @@ function setState(s) {
 }
 function pickCar(i) {
   const c = CAR_SPECS[i], ready = !c.remote || (MODEL_CACHE[c.model] && MODEL_INFO[c.model]);
-  const done = () => { SET.car = i; SET.carId = c.id; saveSet(); loadMsg = ''; buildMenu(); prepareGrid(); carAnim = $('garage').hidden ? null : { ph: 'in', t: 0 }; refreshPanels(); };
+  const done = () => { SET.car = i; SET.carId = c.id; saveSet(); loadMsg = ''; buildMenu(); prepareGrid(); carAnim = $('garage').hidden ? null : { ph: 'in', t: 0 }; refreshPanels(); setTimeout(prefetchRivals, 1500); };
   if (ready) return done();
   if (MODEL_LOADING[c.model]) return;
   loadMsg = 'Lade ...'; refreshPanels();
   fetchModel(c.model, (p) => { loadMsg = 'Lade ' + Math.round(p * 100) + ' %'; const e = $('gLoad'); if (e) e.textContent = loadMsg; })
     .then(() => done())
     .catch((e) => { console.warn(e); loadMsg = 'Laden fehlgeschlagen'; refreshPanels(); setTimeout(() => { loadMsg = ''; refreshPanels(); }, 3500); });
+}
+let prefetching = false;
+function prefetchRivals() {                               // load a few cars of the player's class in the background, so rivals can show their real looks
+  if (prefetching) return; const pl = CAR_SPECS[SET.car]; if (!pl) return;
+  const todo = CAR_SPECS.filter((c) => c !== pl && c.remote && !carReady(c) && carClass(c) === carClass(pl) && !MODEL_LOADING[c.model]).slice(0, 4);
+  if (!todo.length) return; prefetching = true;
+  todo.reduce((p, c) => p.then(() => fetchModel(c.model).catch(() => {})), Promise.resolve()).finally(() => { prefetching = false; });
 }
 function restoreCar() { const k = CAR_SPECS.findIndex((c) => c.id === SET.carId); if (k >= 0 && k !== SET.car) pickCar(k); }
 let carAnim = null, gBrand = null, loadMsg = '', gSel = null, gTab = 'data', pTab = 'aids';
@@ -2201,7 +2222,7 @@ function garageEntries() {
 }
 function specGrid(c) {
   const kw = Math.round(c.power / 900), top = c.vlim ? c.vlim : c.gearTops[c.gearTops.length - 1];
-  const cells = [['Leistung', kw + ' kW / ' + Math.round(kw * 1.36) + ' PS'], ['Gewicht', c.mass + ' kg'], ['Antrieb', DRIVE_N[c.drive || 'rwd']], ['Spitze', top + ' km/h' + (c.vlim ? ' (abgeregelt)' : '')], ['kg pro PS', (c.mass / (kw * 1.36)).toFixed(1)], ['Klang', SOUND_N[c.sound] || c.sound]];
+  const cells = [['Leistung', kw + ' kW / ' + Math.round(kw * 1.36) + ' PS'], ['Gewicht', c.mass + ' kg'], ['Antrieb', DRIVE_N[c.drive || 'rwd']], ['Spitze', top + ' km/h' + (c.vlim ? ' (abgeregelt)' : '')], ['Klasse', CLASS_NAMES[carClass(c)]], ['Klang', SOUND_N[c.sound] || c.sound]];
   return '<div class="spec">' + cells.map((x) => '<div><small>' + x[0] + '</small><b>' + x[1] + '</b></div>').join('') + '</div>';
 }
 function statBars(c) { return ['Leistung', 'Grip', 'Stabilität'].map((l, k) => '<div class="bar"><span>' + l + '</span><i><u style="width:' + c.stats[k] * 20 + '%"></u></i></div>').join(''); }
@@ -2315,7 +2336,7 @@ function buildPause() {
 function refreshPanels() { if (!$('garage').hidden) buildGarage(); }
 function buildMenu() {
   const c = CAR_SPECS[SET.car];
-  if (c) $('curCar').innerHTML = '<small>' + brandOf(c) + '</small><b>' + shortName(c.name, brandOf(c)) + '</b><i>' + (c.tag || '') + ' &middot; ' + Math.round(c.power / 900 * 1.36) + ' PS &middot; ' + DRIVE_N[c.drive || 'rwd'] + '</i>' + (loadMsg ? '<i> &middot; ' + loadMsg + '</i>' : '');
+  if (c) $('curCar').innerHTML = '<small>' + brandOf(c) + '</small><b>' + shortName(c.name, brandOf(c)) + '</b><i>' + (c.tag || '') + ' &middot; ' + Math.round(c.power / 900 * 1.36) + ' PS &middot; ' + DRIVE_N[c.drive || 'rwd'] + '</i><i style="display:block;margin-top:2px;color:var(--accent)">Klasse ' + CLASS_NAMES[carClass(c)] + ' &middot; Gegner aus dieser Klasse</i>' + (loadMsg ? '<i> &middot; ' + loadMsg + '</i>' : '');
   const seg = (id, vals, cur, cb) => mkSeg($(id), vals, cur, (v) => { cb(v); saveSet(); buildMenu(); });
   seg('sDiff', DIFF_NAMES.map((n, i) => [n, i]), SET.diff, (v) => { SET.diff = v; prepareGrid(); });
   seg('sSteer', [['Touch', false], ['Neigung', true]], !!SET.tilt, (v) => { SET.tilt = v; if (v) enableTilt(); else disableTilt(); });
@@ -2371,7 +2392,7 @@ document.body.classList.toggle('autogas', SET.autogas);
 $('bSnd').classList.toggle('muted', !SET.sound);
 SET.tilt = false;
 { const want = SET.car; if (!CAR_SPECS[want] || (CAR_SPECS.some((c) => c.model) && !CAR_SPECS[want].model)) { const k = CAR_SPECS.findIndex((c) => c.model && !c.remote); SET.car = k < 0 ? 0 : k; } else if (CAR_SPECS[want].remote) { SET.car = 0; setTimeout(() => pickCar(want), 600); } }   // downloadable cars load on demand
-buildMenu(); prepareGrid(); setState('menu'); initImports();
+buildMenu(); prepareGrid(); setState('menu'); initImports(); setTimeout(prefetchRivals, 2500);
 requestAnimationFrame(frame);
 
 /* film grain removed: it made the whole screen look speckled. Set GRAIN = true to bring it back. */
