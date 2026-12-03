@@ -1740,7 +1740,7 @@ if (OSM_ON) (function () {
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
   };
   const addMesh = (geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!shadow; scene.add(m); return m; };
-  const flatMat = (c, y, rough, metal) => std({ color: srgb(c), roughness: rough === undefined ? 0.95 : rough, metalness: metal || 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: y, polygonOffsetUnits: y });
+  const flatMat = (c, y, rough, metal) => std({ vertexColors: true, color: srgb(c), roughness: rough === undefined ? 0.95 : rough, metalness: metal || 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: y, polygonOffsetUnits: y });
   const rgb = (h) => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
 
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
