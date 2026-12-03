@@ -148,6 +148,19 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
 .tools button,#map,.times{background:linear-gradient(160deg,rgba(26,29,36,.8),rgba(10,12,16,.8))}
 .pbtn{background:rgba(14,16,19,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 @media (max-width:760px),(max-height:520px){#spd{font-size:54px}}
+
+.brands .gwrap{grid-template-columns:1fr}.brands .gdetail,.brands #gNav{display:none}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.btile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04);transition:transform .1s,background .15s}
+.btile:active{transform:scale(.97)}.btile:hover{background:rgba(255,255,255,.09)}
+.btile b{font:700 20px var(--disp);letter-spacing:.06em;text-transform:uppercase;margin-top:6px}.btile small{color:var(--muted);font-size:12px}
+.bbadge{position:relative;width:76px;height:76px;display:block}
+.bbadge svg{position:absolute;inset:0;width:100%;height:100%;fill:hsl(var(--h) 38% 24%);stroke:hsl(var(--h) 60% 62%);stroke-width:2}
+.bbadge i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 26px var(--disp);font-style:normal;letter-spacing:.04em;color:#fff;padding-bottom:4px}
+#gNav{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 14px);display:flex;align-items:center;gap:14px;pointer-events:auto;z-index:2}
+#gNav span{font-size:12px;color:var(--muted);text-shadow:0 1px 6px #000}
+#gNav button{width:54px;height:54px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font:700 34px/1 var(--disp);padding-bottom:5px}
+#gNav[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -167,8 +180,9 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
 
 <div id="garage" class="overlay" hidden>
   <div class="gwrap">
-    <div class="glist card"><div class="gtop"><h2>Fuhrpark</h2><button class="ghost sm" id="gClose" type="button">Zurück</button></div><div id="gcars"></div></div>
+    <div class="glist card"><div class="gtop"><h2 id="gTitle">Fuhrpark</h2><button class="ghost sm" id="gClose" type="button">Zurück</button></div><div id="gcars"></div></div>
     <div class="gdetail card" id="gdetail"></div>
+    <div id="gNav" hidden><button type="button" id="gPrev" aria-label="Vorheriges Auto">&#8249;</button><span>Tippe aufs Bild für das nächste Auto</span><button type="button" id="gNextB" aria-label="Nächstes Auto">&#8250;</button></div>
   </div>
 </div>
 
@@ -2114,7 +2128,10 @@ function frame(now) {
     updatePlayer(dt);
     racers.forEach((r) => { if (!r.isPlayer) { if (state !== 'countdown') stepAI(r, dt); else r.ai.v = 0; } });
     racers.forEach(placeMesh); updatePuffs(dt); updateHUD(dt);
-  } else if (state === 'menu') { placeMesh(player); }
+  } else if (state === 'menu') {
+    const off = stepCarAnim(dt); placeMesh(player);
+    if (off) { player.mesh.root.position.x += Math.sin(P.phi) * off; player.mesh.root.position.z += Math.cos(P.phi) * off; }
+  }
   const tc = P;
   sun.position.set(Math.round(tc.x) + SUN.x * 150, SUN.y * 150, Math.round(tc.z) + SUN.z * 150);
   sun.target.position.set(Math.round(tc.x), 0, Math.round(tc.z)); sun.target.updateMatrixWorld();
@@ -2162,7 +2179,7 @@ function setState(s) {
 }
 function pickCar(i) {
   const c = CAR_SPECS[i], ready = !c.remote || (MODEL_CACHE[c.model] && MODEL_INFO[c.model]);
-  const done = () => { SET.car = i; SET.carId = c.id; saveSet(); loadMsg = ''; buildMenu(); prepareGrid(); refreshPanels(); };
+  const done = () => { SET.car = i; SET.carId = c.id; saveSet(); loadMsg = ''; buildMenu(); prepareGrid(); carAnim = $('garage').hidden ? null : { ph: 'in', t: 0 }; refreshPanels(); };
   if (ready) return done();
   if (MODEL_LOADING[c.model]) return;
   loadMsg = 'Lade ...'; refreshPanels();
@@ -2171,7 +2188,7 @@ function pickCar(i) {
     .catch((e) => { console.warn(e); loadMsg = 'Laden fehlgeschlagen'; refreshPanels(); setTimeout(() => { loadMsg = ''; refreshPanels(); }, 3500); });
 }
 function restoreCar() { const k = CAR_SPECS.findIndex((c) => c.id === SET.carId); if (k >= 0 && k !== SET.car) pickCar(k); }
-let loadMsg = '', gSel = null, gTab = 'data', pTab = 'aids';
+let carAnim = null, gBrand = null, loadMsg = '', gSel = null, gTab = 'data', pTab = 'aids';
 const brandOf = (c) => { const n = c.brand || String(c.name || '').split(' ')[0]; return n === 'VW' ? 'Volkswagen' : n; };
 const shortName = (name, br) => (String(name).startsWith(br + ' ') ? String(name).slice(br.length + 1) : String(name));
 const DRIVE_N = { rwd: 'Hinterrad', fwd: 'Vorderrad', awd: 'Allrad' };
@@ -2216,32 +2233,73 @@ function buildSetup(box) {
   rb.addEventListener('click', () => { if (SET.setup) delete SET.setup[carKey(SET.car)]; saveSet(); buildSetup(box); applyLive(); if (state === 'menu') prepareGrid(); });
   box.appendChild(rb);
 }
+function switchTo(e) {
+  gSel = e.key;
+  if (!e.owned) { if (player) player.mesh.root.visible = false; buildGarage(); return; }
+  if (e.i === SET.car && player && player.mesh.root.visible) { buildGarage(); return; }
+  if (state === 'menu' && player && player.mesh.root.visible) { carAnim = { ph: 'out', t: 0, next: e.i }; buildGarage(); }
+  else pickCar(e.i);
+}
+function stepCarAnim(dt) {                               // cars drive out of and into the picture; returns the offset along the car's heading
+  if (!carAnim || !P) return 0;
+  carAnim.t += dt; const t = carAnim.t;
+  if (carAnim.ph === 'out') {
+    const dur = 0.65; P.vx = Math.min(45, t * 80); P.brakeLight = 0;
+    if (t >= dur) { const n = carAnim.next; carAnim = null; if (player) player.mesh.root.visible = false; pickCar(n); return 40; }
+    return 0.5 * 80 * t * t * 0.55;
+  }
+  const dur = 1.15, x = Math.max(0, 1 - t / dur);
+  P.vx = 46 * x; P.brakeLight = x < 0.55 ? 1 : 0;
+  if (t >= dur) { carAnim = null; P.vx = 0; P.brakeLight = 0; return 0; }
+  return -24 * x * x;
+}
+function brandTile(br, list) {
+  const own = list.filter((e) => e.owned).length, mono = br.replace(/[^A-Za-zÄÖÜ]/g, '').slice(0, 2).toUpperCase() || '?';
+  let h = 0; for (const ch of br) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btile';
+  b.innerHTML = '<span class="bbadge" style="--h:' + h + '"><svg viewBox="0 0 64 64"><path d="M32 4 56 14v18c0 15-10 24-24 28C18 56 8 47 8 32V14z"/></svg><i>' + mono + '</i></span><b>' + br + '</b><small>' + list.length + (list.length === 1 ? ' Auto' : ' Autos') + (own < list.length ? ' · ' + own + ' im Fuhrpark' : '') + '</small>';
+  return b;
+}
 function buildGarage() {
   const list = $('gcars'), det = $('gdetail'); list.innerHTML = '';
-  const es = garageEntries(); if (!gSel || !es.some((e) => e.key === gSel)) gSel = 'i' + SET.car;
-  const brands = {}; es.forEach((e) => { (brands[e.brand] = brands[e.brand] || []).push(e); });
-  Object.keys(brands).sort((x, y) => (x === 'Weitere') - (y === 'Weitere') || x.localeCompare(y)).forEach((br) => {
-    const h = document.createElement('div'); h.className = 'gbrand'; h.textContent = br; list.appendChild(h);
-    brands[br].sort((x, y) => x.name.localeCompare(y.name)).forEach((e) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'grow' + (e.owned && e.i === SET.car ? ' on' : '') + (e.key === gSel ? ' sel' : '') + (e.owned ? '' : ' lock');
-      b.innerHTML = '<span><b>' + shortName(e.name, br) + '</b><small>' + (e.c.tag || '') + '</small></span><em>' + (!e.owned ? 'Nicht im Fuhrpark' : e.i === SET.car ? 'Gewählt' : '') + '</em>';
-      b.addEventListener('click', () => { gSel = e.key; if (e.owned) { gTab = gTab; pickCar(e.i); } buildGarage(); });
-      list.appendChild(b);
-    });
+  const es = garageEntries(), brands = {}; es.forEach((e) => { (brands[e.brand] = brands[e.brand] || []).push(e); });
+  const names = Object.keys(brands).sort((x, y) => (x === 'Weitere') - (y === 'Weitere') || x.localeCompare(y));
+  if (gBrand && !brands[gBrand]) gBrand = null;
+  $('garage').classList.toggle('brands', !gBrand);
+  $('gTitle').textContent = gBrand || 'Fuhrpark'; $('gClose').textContent = gBrand ? 'Marken' : 'Zurück';
+  if (!gBrand) {
+    list.className = 'bgrid'; if (player) player.mesh.root.visible = true;
+    names.forEach((br) => { const t = brandTile(br, brands[br]); t.addEventListener('click', () => { gBrand = br; const l = brands[br].slice().sort((x, y) => x.name.localeCompare(y.name)), cur = l.find((e) => e.owned && e.i === SET.car), first = cur || l.find((e) => e.owned) || l[0]; gSel = first.key; switchTo(first); buildGarage(); }); list.appendChild(t); });
+    det.innerHTML = ''; return;
+  }
+  list.className = '';
+  const cars = brands[gBrand].slice().sort((x, y) => x.name.localeCompare(y.name));
+  if (!cars.some((e) => e.key === gSel)) gSel = cars[0].key;
+  cars.forEach((e) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'grow' + (e.owned && e.i === SET.car ? ' on' : '') + (e.key === gSel ? ' sel' : '') + (e.owned ? '' : ' lock');
+    b.innerHTML = '<span><b>' + shortName(e.name, gBrand) + '</b><small>' + (e.c.tag || '') + '</small></span><em>' + (!e.owned ? 'Nicht im Fuhrpark' : e.i === SET.car ? 'Gewählt' : '') + '</em>';
+    b.addEventListener('click', () => switchTo(e));
+    list.appendChild(b);
   });
-  const e = es.find((x) => x.key === gSel) || es[0]; if (!e) { det.innerHTML = ''; return; }
-  det.innerHTML = '<div class="br">' + e.brand + '</div><h3>' + shortName(e.name, e.brand) + '</h3>' + statBars(e.c) + specGrid(e.c) + '<div id="gLoad" class="hint">' + loadMsg + '</div>';
+  $('gNav').hidden = cars.length < 2; $('gNav').dataset.n = cars.length;
+  const e = cars.find((x) => x.key === gSel);
+  det.innerHTML = '<div class="br">' + gBrand + ' &middot; ' + (cars.indexOf(e) + 1) + '/' + cars.length + '</div><h3>' + shortName(e.name, gBrand) + '</h3>' + statBars(e.c) + specGrid(e.c) + '<div id="gLoad" class="hint">' + loadMsg + '</div>';
   if (!e.owned) {
     det.insertAdjacentHTML('beforeend', '<p class="hint">Dieses Auto ist noch nicht im Fuhrpark. Importiere die passende .glb-Datei unter Einstellungen, dann ist es sofort fahrbereit.</p>');
     const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ghost'; bt.textContent = 'Datei importieren'; bt.addEventListener('click', () => { $('impFile').click(); }); det.appendChild(bt); return;
   }
-  if (e.i !== SET.car) return;
+  if (e.i !== SET.car || carAnim) return;
   const tabs = document.createElement('div'); tabs.className = 'tabs'; det.appendChild(tabs);
   const body = document.createElement('div'); det.appendChild(body);
   [['aids', 'Fahrhilfen'], ['setup', 'Setup']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = gTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { gTab = t[0]; buildGarage(); }); tabs.appendChild(b); });
   if (gTab !== 'setup') gTab = 'aids';
   (gTab === 'setup' ? buildSetup : buildAids)(body);
   const go = document.createElement('button'); go.type = 'button'; go.className = 'primary'; go.style.marginTop = '12px'; go.textContent = 'Rennen starten'; go.addEventListener('click', startRace); det.appendChild(go);
+}
+function garageStep(d) {
+  if (!gBrand) return;
+  const cars = garageEntries().filter((e) => e.brand === gBrand).sort((x, y) => x.name.localeCompare(y.name)); if (cars.length < 2 || carAnim) return;
+  const k = cars.findIndex((e) => e.key === gSel); switchTo(cars[(k + d + cars.length) % cars.length]);
 }
 function buildPause() {
   const tabs = $('pTabs'), body = $('pBody'); tabs.innerHTML = '';
@@ -2268,14 +2326,18 @@ function buildMenu() {
   seg('sQual', [['Hoch', 'high'], ['Normal', 'low']], SET.quality, (v) => { SET.quality = v; pixelRatio = Math.min(window.devicePixelRatio || 1, v === 'high' ? 2 : 1.25); resize(); });
 }
 const show = (id, on) => { $(id).hidden = !on; };
-$('bGarage').addEventListener('click', () => { gSel = 'i' + SET.car; show('menu', false); show('garage', true); buildGarage(); });
-$('gClose').addEventListener('click', () => { show('garage', false); show('menu', true); buildMenu(); });
+$('bGarage').addEventListener('click', () => { gBrand = null; gSel = 'i' + SET.car; show('menu', false); show('garage', true); buildGarage(); });
+$('gClose').addEventListener('click', () => { if (gBrand) { gBrand = null; buildGarage(); return; } if (player) player.mesh.root.visible = true; show('garage', false); show('menu', true); buildMenu(); if (CAR_SPECS[SET.car] && gSel && gSel[0] === 'b') pickCar(SET.car); });
+$('gPrev').addEventListener('click', () => garageStep(-1)); $('gNextB').addEventListener('click', () => garageStep(1));
 $('bOpts').addEventListener('click', () => { show('menu', false); show('opts', true); buildMenu(); });
 $('oClose').addEventListener('click', () => { show('opts', false); show('menu', true); refreshPanels(); });
 { let dragX = null;
   const gl = $('gl');
   gl.addEventListener('pointerdown', (e) => { if (state === 'menu') { dragX = e.clientX; menuHold = 4; try { gl.setPointerCapture(e.pointerId); } catch (x) {} } });
   gl.addEventListener('pointermove', (e) => { if (dragX !== null && state === 'menu') { menuAng -= (e.clientX - dragX) * 0.008; dragX = e.clientX; menuHold = 4; } });
+  let tap = null;
+  gl.addEventListener('pointerdown', (e) => { tap = { x: e.clientX, t: performance.now() }; });
+  gl.addEventListener('pointerup', (e) => { if (tap && Math.abs(e.clientX - tap.x) < 8 && performance.now() - tap.t < 350 && !$('garage').hidden) garageStep(1); tap = null; });
   ['pointerup', 'pointercancel'].forEach((t) => gl.addEventListener(t, () => { dragX = null; }));
 }
 function bindHold(id, key) {
