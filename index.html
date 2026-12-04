@@ -204,6 +204,7 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
       <div class="row"><label>Gas</label><div class="seg" id="sGas"></div></div>
       <div class="row"><label>Grafik</label><div class="seg" id="sQual"></div></div>
       <div class="row"><label>Effekte</label><div class="seg" id="sFx"></div></div>
+      <div class="row"><label>Autos kaufen</label><div class="seg" id="sCareer"></div></div>
     </div>
     <div id="imp" hidden style="margin:6px 2px 0;font-size:12px"><button type="button" id="impBtn" class="carcard" style="width:auto;display:inline-block;padding:8px 12px">Eigene Autos importieren (.glb / Profil / Katalog)</button> <button type="button" id="impDel" class="carcard" style="width:auto;display:inline-block;padding:8px 12px;opacity:.7">Entfernen</button><input type="file" id="impFile" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden><div id="impNote" style="opacity:.7;margin-top:4px"></div><div style="opacity:.5;margin-top:4px;line-height:1.4">Die Modelldateien bleiben nur auf diesem Gerät. Du brauchst eigene Dateien und musst die Lizenz des jeweiligen Modells beachten.</div></div>
     <p class="hint">Strecke &bdquo;Rheinebene GP&ldquo;: Streckenverlauf nach Kartendaten von &copy; OpenStreetMap-Mitwirkende (ODbL), frei nachgezeichnet und ohne Höhenprofil.</p>
@@ -2231,8 +2232,20 @@ function ensureProg() {
   if (typeof SET.money !== 'number' || !isFinite(SET.money)) SET.money = 15000;
   SET.paint = SET.paint || {}; SET.paintOwn = SET.paintOwn || {}; SET.ach = SET.ach || {};
   SET.stats = SET.stats || { races: 0, wins: 0, podiums: 0 };
+  if (!SET.owned) { SET.owned = {}; if (SET.carId) SET.owned[SET.carId] = 1; }
 }
 ensureProg();
+/* career: cars above the everyday class have to be bought; the car in use when this was introduced stays owned; Settings can switch it off */
+const CAR_PRICE = [0, 25000, 70000, 150000];
+const carPrice = (c) => CAR_PRICE[carClass(c)] || 0;
+function carOwned(i) {
+  const c = CAR_SPECS[i]; if (!c) return true; ensureProg();
+  return SET.career === false || carPrice(c) === 0 || !!SET.owned[carKey(i)];
+}
+function buyCar(i) {
+  const c = CAR_SPECS[i], pr = carPrice(c); if (carOwned(i) || SET.money < pr) return false;
+  SET.money -= pr; SET.owned[carKey(i)] = 1; saveSet(); refreshMoney(); return true;
+}
 const hex6 = (v) => '#' + v.toString(16).padStart(6, '0');
 function carPaint(i) { const c = CAR_SPECS[i], v = SET.paint[carKey(i)]; return typeof v === 'number' ? v : c.color; }
 const ACHS = [
@@ -3079,7 +3092,7 @@ function buildGarage() {
   if (!cars.some((e) => e.key === gSel)) gSel = cars[0].key;
   cars.forEach((e) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'grow' + (e.owned && e.i === SET.car ? ' on' : '') + (e.key === gSel ? ' sel' : '') + (e.owned ? '' : ' lock');
-    b.innerHTML = '<span><b>' + shortName(e.name, gBrand) + '</b><small>' + (e.c.tag || '') + '</small></span><em>' + (!e.owned ? 'Nicht im Fuhrpark' : e.i === SET.car ? 'Gewählt' : '') + '</em>';
+    b.innerHTML = '<span><b>' + shortName(e.name, gBrand) + '</b><small>' + (e.c.tag || '') + '</small></span><em>' + (!e.owned ? 'Nicht im Fuhrpark' : e.i === SET.car ? 'Gewählt' : !carOwned(e.i) ? moneyFmt(carPrice(e.c)) : '') + '</em>';
     b.addEventListener('click', () => switchTo(e));
     list.appendChild(b);
   });
@@ -3091,6 +3104,12 @@ function buildGarage() {
     const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ghost'; bt.textContent = 'Datei importieren'; bt.addEventListener('click', () => { $('impFile').click(); }); det.appendChild(bt); return;
   }
   if (e.i !== SET.car || carAnim) return;
+  if (!carOwned(e.i)) {
+    const pr = carPrice(e.c), ok = SET.money >= pr;
+    det.insertAdjacentHTML('beforeend', '<p class="hint">Dieses Auto gehört dir noch nicht. Preis ' + moneyFmt(pr) + ' &middot; Guthaben ' + moneyFmt(SET.money) + '.' + (ok ? '' : ' Gewinne Rennen, um Geld zu verdienen.') + '</p>');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'primary'; bt.style.marginTop = '8px'; bt.textContent = 'Kaufen · ' + moneyFmt(pr); bt.disabled = !ok;
+    bt.addEventListener('click', () => { if (buyCar(e.i)) buildGarage(); }); det.appendChild(bt); return;
+  }
   const tabs = document.createElement('div'); tabs.className = 'tabs'; det.appendChild(tabs);
   const body = document.createElement('div'); det.appendChild(body);
   [['aids', 'Fahrhilfen'], ['setup', 'Setup'], ['paint', 'Lack']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = gTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { gTab = t[0]; buildGarage(); }); tabs.appendChild(b); });
@@ -3127,6 +3146,7 @@ function buildMenu() {
   seg('sAB', [['Aus', false], ['An', true]], !!SET.autobrake, (v) => { SET.autobrake = v; });
   seg('sGas', [['Automatisch', true], ['Manuell', false]], SET.autogas, (v) => { SET.autogas = v; document.body.classList.toggle('autogas', v); });
   seg('sFx', [['An', true], ['Aus', false]], SET.fx !== false, (v) => { SET.fx = v; saveSet(); });
+  seg('sCareer', [['An', true], ['Aus', false]], SET.career !== false, (v) => { SET.career = v; saveSet(); buildMenu(); refreshPanels(); });
   seg('sQual', [['Hoch', 'high'], ['Normal', 'low']], SET.quality, (v) => { SET.quality = v; pixelRatio = Math.min(window.devicePixelRatio || 1, v === 'high' ? 2 : 1.25); resize(); });
 }
 const show = (id, on) => { $(id).hidden = !on; };
@@ -3153,7 +3173,7 @@ function bindHold(id, key) {
 }
 bindHold('bL', 'l'); bindHold('bR', 'r'); bindHold('bGas', 'gas'); bindHold('bBrk', 'brk');
 function pause(on) { if (on && state === 'racing') setState('paused'); else if (!on && state === 'paused') { state = 'racing'; $('pause').hidden = true; last = performance.now(); } }
-function startRace() { skI = 0; skGeo.setDrawRange(0, 0); skPrev[0] = skPrev[1] = null; initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; $('garage').hidden = true; }
+function startRace() { if (!carOwned(SET.car)) { const t = $('moneyTag'); if (t) t.textContent = 'Dieses Auto musst du erst im Fuhrpark kaufen.'; return; } skI = 0; skGeo.setDrawRange(0, 0); skPrev[0] = skPrev[1] = null; initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; $('garage').hidden = true; }
 $('bStart').addEventListener('click', startRace);
 $('bAgain').addEventListener('click', startRace);
 $('bMenu').addEventListener('click', () => { setState('menu'); prepareGrid(); showMsg('', 0); });
@@ -3189,6 +3209,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v45</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v46</div>
 </body>
 </html>
