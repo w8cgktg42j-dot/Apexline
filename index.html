@@ -939,7 +939,7 @@ try {
 } catch (e) { fatal('WebGL wird auf diesem Gerät nicht unterstützt.'); return; }
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let pixelRatio = Math.min(window.devicePixelRatio || 1, SET.quality === 'high' ? 2 : 1.25);
@@ -1114,15 +1114,15 @@ if (!TERR) {
   }));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
-  const VG = 34, vm = std({ map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const VG = 34, vm = std({ vertexColors: true, map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   [1, -1].forEach((sg) => {
-    const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
+    const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vcol = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
     for (let i = 0; i <= N; i++) { const k = i % N; for (let r = 0; r <= rows; r++) {
       const t = r / rows, d = sg * (e0 + t * VG), x = TRACK.px[k] + TRACK.lx[k] * d, z = TRACK.pz[k] + TRACK.lz[k] * d, o = i * (rows + 1) + r;
-      vp.set([x, HGT(x, z) - 0.04 - 0.41 * t * t, z], o * 3); vu.set([x / 9000, z / 9000], o * 2); HNRM(x, z, t3); vn.set(t3, o * 3);
+      vp.set([x, HGT(x, z) - 0.04 - 0.41 * t * t, z], o * 3); { const band = Math.floor(i * TRACK.ds / 18) % 2, sh = (band ? 0.86 : 1.06) * (1 - 0.12 * t); vcol.set([sh, sh, sh], o * 3); } vu.set([x / 9000, z / 9000], o * 2); HNRM(x, z, t3); vn.set(t3, o * 3);
       if (i < N && r < rows) { const a = o, b = o + 1, c = o + rows + 1, dd = c + 1; if (sg > 0) vi.push(a, b, c, b, dd, c); else vi.push(a, c, b, b, c, dd); }
     } }
-    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setAttribute('uv', new THREE.BufferAttribute(vu, 2)); vg.setAttribute('normal', new THREE.BufferAttribute(vn, 3)); vg.setIndex(vi);
+    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setAttribute('color', new THREE.BufferAttribute(vcol, 3)); vg.setAttribute('uv', new THREE.BufferAttribute(vu, 2)); vg.setAttribute('normal', new THREE.BufferAttribute(vn, 3)); vg.setIndex(vi);
     const vmesh = new THREE.Mesh(vg, vm); vmesh.receiveShadow = true; vmesh.frustumCulled = false; scene.add(vmesh);
   });
 }
@@ -1870,6 +1870,25 @@ if (OSM_ON) (function () {
   const railTex = canvasTex(64, 16, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); ['#7a8087', '#d0d5d9', '#8d949b', '#5f666d'].forEach((c, i) => gr.addColorStop(i / 3, c)); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const wallsG = [], fenceG = [], railG = [], white = [1, 1, 1];
   D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 2.5)); else railG.push(stripPoly(p, 0.8, white, 6)); });
+  /* advertising banners (invented brands) on concrete walls that face the circuit */
+  const banTex = canvasTex(2048, 64, (g, w, h) => {
+    const B = [['VELOX', '#d7261e', '#ffffff'], ['NORDA OIL', '#0f4c9c', '#ffd200'], ['AEROLINE', '#ffffff', '#0b3d91'], ['KINETIK', '#111111', '#ff7a00'], ['TERRAFIN', '#1f8a4c', '#ffffff'], ['ORBITA', '#6a1b9a', '#ffffff'], ['STRATO', '#ffd200', '#111111'], ['LUMEN', '#00a3c4', '#ffffff']];
+    const cw = w / B.length; B.forEach((b, i) => { g.fillStyle = b[1]; g.fillRect(i * cw, 0, cw, h); g.fillStyle = b[2]; g.font = '900 ' + Math.floor(h * 0.62) + 'px Impact, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b[0], i * cw + cw / 2, h / 2 + 2, cw * 0.9); g.fillStyle = b[2]; g.fillRect(i * cw, 0, 3, h); });
+  });
+  const banG = [];
+  D.bar.forEach((b) => {
+    if (b[0] !== 'w' || (b[1] || 1.1) < 0.9) return; const p = pts2(b[2]); if (p.length < 2) return;
+    let len = 0; for (let i = 1; i < p.length; i++) len += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (len < 25) return;
+    const m = p[Math.floor(p.length / 2)]; let bi = 0, bd = 1e18; for (let i = 0; i < N; i += 2) { const dd = (TRACK.px[i] - m[0]) ** 2 + (TRACK.pz[i] - m[1]) ** 2; if (dd < bd) { bd = dd; bi = i; } }
+    if (bd > 28 * 28 || rnd() < 0.3) return;
+    const a = p[Math.max(0, Math.floor(p.length / 2) - 1)], c = p[Math.min(p.length - 1, Math.floor(p.length / 2) + 1)];
+    let nx = -(c[1] - a[1]), nz = c[0] - a[0]; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+    if (nx * (TRACK.px[bi] - m[0]) + nz * (TRACK.pz[bi] - m[1]) < 0) { nx = -nx; nz = -nz; }
+    const q = p.map((v) => [v[0] + nx * 0.05, v[1] + nz * 0.05]), g = stripPoly(q, 0.9, white, 32);
+    for (let i = 1; i < g.pos.length; i += 6) { g.pos[i] += 0.25; }       // lower edge above the foot
+    banG.push(g);
+  });
+  if (banG.length) addMesh(merge(banG), std({ map: banTex, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   if (wallsG.length) addMesh(merge(wallsG), std({ vertexColors: true, color: srgb(0xffffff), roughness: 0.9, side: THREE.DoubleSide }), true);
   if (fenceG.length) addMesh(merge(fenceG), std({ map: fenceTex, vertexColors: true, alphaTest: 0.35, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }));
   if (railG.length) addMesh(merge(railG), std({ map: railTex, vertexColors: true, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }));
