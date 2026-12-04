@@ -60,6 +60,8 @@ body.tilt .pad.left{display:none}
 #map{width:132px;height:132px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .times{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font:600 17px var(--disp);letter-spacing:.04em;display:grid;grid-template-columns:auto auto;gap:2px 12px;font-variant-numeric:tabular-nums}
 .times span:nth-child(odd){color:var(--muted)}
+#tags{position:absolute;inset:0;overflow:hidden}.tag{position:absolute;left:0;top:0;display:none;padding:2px 9px;border-radius:5px;background:rgba(10,14,22,.62);border-bottom:2px solid var(--accent);color:#fff;font:600 13px var(--disp);letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 3px #000}
+#lights{position:absolute;left:0;right:0;top:12%;display:flex;justify-content:center;gap:22px;opacity:0;transition:opacity .25s}#lights.on{opacity:1}#lights i{width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#3a3f47,#15181d);border:4px solid #0b0d10;box-shadow:inset 0 0 14px rgba(0,0,0,.8)}#lights i.r{background:radial-gradient(circle at 50% 38%,#ff7a6a,#d3201a 55%,#7a0d0a);box-shadow:0 0 28px #ff2a1f,inset 0 0 10px rgba(255,255,255,.35)}#lights i.g{background:radial-gradient(circle at 50% 38%,#b8ff9a,#2ecf2a 55%,#0f6b12);box-shadow:0 0 34px #35ff2c,inset 0 0 10px rgba(255,255,255,.4)}@media (max-width:760px),(max-height:520px){#lights i{width:52px;height:52px}}
 #msg{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 34px var(--disp);letter-spacing:.1em;text-transform:uppercase;opacity:0;text-shadow:0 2px 12px rgba(0,0,0,.6);transition:opacity .2s}
 #msg.big{font-size:104px}
 #toast{position:absolute;left:50%;top:calc(var(--st) + 18px);transform:translate(-50%,-8px);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font:600 17px var(--disp);letter-spacing:.05em;opacity:0;transition:.2s}
@@ -218,7 +220,7 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
   </div>
   <div class="tr"><canvas id="map" width="264" height="264"></canvas>
     <div class="times"><span>Runde</span><span id="tCur">–:––.––</span><span>Beste</span><span id="tBest">–:––.––</span></div></div>
-  <div id="msg"></div><div id="toast"></div>
+  <div id="tags"></div><div id="lights"><i></i><i></i><i></i></div><div id="msg"></div><div id="toast"></div>
   <div class="speedo"><div id="spd">0</div><small>km/h</small><span id="gear">G1</span><div class="rev"><div id="revbar"></div></div></div>
   <div class="pad left">
     <button class="pbtn" id="bL" type="button" aria-label="Links"><svg viewBox="0 0 24 24"><path d="M15.5 3 6 12l9.5 9 2-2L10 12l7.5-7z"/></svg></button>
@@ -2467,6 +2469,22 @@ function updatePuffs(dt) {
 /* ---- camera ---- */
 let camAng = 0, camMode = 0, menuAng = 0.6, menuHold = 0;
 const camPos = new THREE.Vector3(), lookAt = new THREE.Vector3();
+/* ---- name tags above rivals (screen-space labels) ---- */
+const tagEls = []; const tagV = new THREE.Vector3();
+function updateTags() {
+  const box = $('tags'); if (!box) return;
+  const on = state === 'racing' || state === 'countdown', list = [];
+  if (on && player) racers.forEach((r) => { if (r.isPlayer) return; const dx = r.mesh.root.position.x - P.x, dz = r.mesh.root.position.z - P.z, d = Math.hypot(dx, dz); if (d < 90) list.push([d, r]); });
+  list.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < 4; i++) {
+    let el = tagEls[i]; if (!el) { el = tagEls[i] = document.createElement('div'); el.className = 'tag'; box.appendChild(el); }
+    const it = list[i]; if (!it) { el.style.display = 'none'; continue; }
+    const r = it[1]; tagV.copy(r.mesh.root.position); tagV.y += 2.1; tagV.project(camera);
+    if (tagV.z > 1 || tagV.z < -1) { el.style.display = 'none'; continue; }
+    el.style.display = 'block'; if (el._n !== r.name) { el.textContent = r.name; el._n = r.name; }
+    el.style.transform = 'translate(-50%,-100%) translate(' + ((tagV.x * 0.5 + 0.5) * innerWidth).toFixed(0) + 'px,' + ((-tagV.y * 0.5 + 0.5) * innerHeight).toFixed(0) + 'px)'; el.style.opacity = Math.max(0.25, 1 - it[0] / 90).toFixed(2);
+  }
+}
 function updateCamera(dt) {
   const GY = HGT(P.x, P.z) + dyAt(PS);
   if (state === 'menu') {
@@ -2543,8 +2561,9 @@ function frame(now) {
     cdT += dt;
     const n = cdT < 0.8 ? 0 : cdT < 1.6 ? 1 : cdT < 2.4 ? 2 : 3;
     setLamps(cdT < 3.2 ? n : 3, cdT >= 3.2);
-    showMsg(cdT < 3.2 ? (n ? String(n) : 'Bereit') : 'LOS!', true);
-    if (cdT >= 3.2) { state = 'racing'; raceT = 0; tilt.ang0 = null; setTimeout(() => { if (state === 'racing') showMsg('', 0); }, 900); }
+    showMsg(cdT < 3.2 ? '' : 'LOS!', true);
+    { const L = $('lights'); if (L) { L.classList.add('on'); [...L.children].forEach((e, k) => { e.className = cdT >= 3.2 ? 'g' : (k < n ? 'r' : ''); }); } }
+    if (cdT >= 3.2) { state = 'racing'; raceT = 0; tilt.ang0 = null; setTimeout(() => { if (state === 'racing') showMsg('', 0); const L = $('lights'); if (L) L.classList.remove('on'); }, 900); }
   }
   if (state === 'racing' || state === 'countdown' || state === 'finished') {
     if (state !== 'countdown') raceT += dt;
@@ -2559,7 +2578,7 @@ function frame(now) {
   const gy = HGT(tc.x, tc.z);
   sun.position.set(Math.round(tc.x) + SUN.x * 150, gy + SUN.y * 150, Math.round(tc.z) + SUN.z * 150);
   sun.target.position.set(Math.round(tc.x), gy, Math.round(tc.z)); sun.target.updateMatrixWorld();
-  updateCamera(dt); updateAudio();
+  updateCamera(dt); updateTags(); updateAudio();
   renderer.render(scene, camera);
   // adaptive resolution
   if (dt > 0.026) { slow++; fast = 0; } else if (dt < 0.019) { fast++; slow = Math.max(0, slow - 1); }
