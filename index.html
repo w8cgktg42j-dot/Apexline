@@ -1427,14 +1427,31 @@ function aoTexture() {
 const geoCache = {};
 const cyl = (r, w, seg) => { const k = r + '_' + w + '_' + seg; return geoCache[k] || (geoCache[k] = new THREE.CylinderGeometry(r, r, w, seg)); };
 
-/* the wheel's pivot must sit exactly on the axle, otherwise the tyre wobbles when it spins or steers: re-centre it on the spinning parts */
+/* the wheel's pivot must sit exactly on the axle, and the spin must turn about the tyre's REAL axis (cambered wheels wobble when turned about the car's x axis) */
 function recentreWheel(root, pivot, spin) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(spin); if (box.isEmpty()) return;
   const cw = box.getCenter(new THREE.Vector3()), cl = root.worldToLocal(cw.clone()), d = cl.clone().sub(pivot.position);
-  if (d.length() < 1e-4 || d.length() > 0.3) return;
-  pivot.position.add(d); pivot.children.forEach((ch) => { if (ch !== spin) ch.position.sub(d); }); spin.children.forEach((ch) => ch.position.sub(d));
-  root.updateMatrixWorld(true);
+  if (d.length() > 1e-4 && d.length() < 0.3) {
+    pivot.position.add(d); pivot.children.forEach((ch) => { if (ch !== spin) ch.position.sub(d); }); spin.children.forEach((ch) => ch.position.sub(d));
+    root.updateMatrixWorld(true);
+  }
+  // axis of the biggest mesh (the tyre): the direction in which a flat disc is thinnest
+  let best = null, bn = 0; spin.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && o.geometry.attributes.position.count > bn) { bn = o.geometry.attributes.position.count; best = o; } });
+  if (!best || bn < 200) return;
+  const pos = best.geometry.attributes.position, inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), mw = new THREE.Matrix4().multiplyMatrices(inv, best.matrixWorld), v = new THREE.Vector3(), step = Math.max(1, Math.floor(bn / 6000));
+  const pts = []; for (let i = 0; i < bn; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); pts.push(v.x, v.y, v.z); }
+  const n = pts.length / 3; let mx = 0, my = 0, mz = 0; for (let i = 0; i < n; i++) { mx += pts[i * 3]; my += pts[i * 3 + 1]; mz += pts[i * 3 + 2]; } mx /= n; my /= n; mz /= n;
+  const C = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { const x = pts[i * 3] - mx, y = pts[i * 3 + 1] - my, z = pts[i * 3 + 2] - mz; C[0] += x * x; C[1] += x * y; C[2] += x * z; C[3] += y * y; C[4] += y * z; C[5] += z * z; }
+  const mul = (u) => new THREE.Vector3(C[0] * u.x + C[1] * u.y + C[2] * u.z, C[1] * u.x + C[3] * u.y + C[4] * u.z, C[2] * u.x + C[4] * u.y + C[5] * u.z);
+  let e1 = new THREE.Vector3(0.3, 1, 0.6).normalize(); for (let k = 0; k < 40; k++) e1 = mul(e1).normalize();
+  let e2 = new THREE.Vector3(1, 0.2, -0.5); e2.addScaledVector(e1, -e2.dot(e1)).normalize(); for (let k = 0; k < 40; k++) { e2 = mul(e2); e2.addScaledVector(e1, -e2.dot(e1)).normalize(); }
+  const ax = new THREE.Vector3().crossVectors(e1, e2).normalize(); if (ax.x < 0) ax.negate();
+  const ang = Math.acos(Math.min(1, ax.x));
+  if (ang < 0.004 || ang > 0.14) return;                              // straight already, or not a clean disc: leave it
+  const tilt = new THREE.Group(), kids = spin.children.slice();
+  tilt.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), ax); pivot.add(tilt); tilt.add(spin); root.updateMatrixWorld(true);
+  kids.forEach((k) => spin.attach(k));
 }
 /* ---- car built from an external GLB model (see glb.js); wheels are re-parented so they spin / steer like the procedural cars ---- */
 function buildModelCar(spec) {
@@ -1825,7 +1842,7 @@ if (OSM_ON) (function () {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals(); return geo;
   };
-  const flatPoly = (p, y, c, coarse) => {                                // horizontal polygon, tessellated so it follows the terrain
+  const flatPoly = (p, y, c, coarse, skipOn) => {                                // horizontal polygon, tessellated so it follows the terrain
     const v = p.map((q) => new THREE.Vector2(q[0], q[1])), t = THREE.ShapeUtils.triangulateShape(v, []);
     if (!t.length) return null;
     const pos = [], uv = [], col = [], idx = [], MAXE = TERR_ON && !coarse ? 10 : 1e9;
@@ -1837,6 +1854,7 @@ if (OSM_ON) (function () {
         else { const e = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; emit(d, e, b, depth + 1); emit(e, a, b, depth + 1); }
         return;
       }
+      if (skipOn) { const on = [a, b, d].filter((q) => nearTrack(q[0], q[1], KERB_W + 0.8)).length; if (on >= 2 || nearTrack((a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, KERB_W + 0.8)) return; }
       const k = pos.length / 3; [a, b, d].forEach((q) => { pos.push(q[0], y + HGT(q[0], q[1]), q[1]); uv.push(q[0] / 6, q[1] / 6); col.push(c[0], c[1], c[2]); }); idx.push(k, k + 2, k + 1);
     };
     t.forEach((f) => emit([v[f[0]].x, v[f[0]].y], [v[f[1]].x, v[f[1]].y], [v[f[2]].x, v[f[2]].y], 0));
@@ -1868,9 +1886,30 @@ if (OSM_ON) (function () {
   const flatMat = (c, y, rough, metal) => std({ vertexColors: true, color: srgb(c), roughness: rough === undefined ? 0.95 : rough, metalness: metal || 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: y, polygonOffsetUnits: y });
   const rgb = (h) => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
 
+  /* barriers lying on the tarmac (pit-lane splits, crossings) are dropped; the polylines are densified so that no piece can hide inside the track */
+  const BAR = []; let nearTrack = () => false;
+  {
+    const TC = 12, th = new Map();
+    for (let i = 0; i < N; i++) { const key = Math.floor(TRACK.px[i] / TC) * 100003 + Math.floor(TRACK.pz[i] / TC); let l = th.get(key); if (!l) th.set(key, l = []); l.push(i); }
+    const onTrack = (x, z, mg) => {
+      const cx = Math.floor(x / TC), cz = Math.floor(z / TC); let best = 1e9;
+      for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const l = th.get((cx + u) * 100003 + cz + w); if (!l) continue; for (let k = 0; k < l.length; k++) { const i = l[k], d = Math.hypot(x - TRACK.px[i], z - TRACK.pz[i]); if (d < best) best = d; } }
+      return best < HALF + (mg === undefined ? 0.3 : mg);
+    };
+    nearTrack = onTrack;
+    D.bar.forEach((b) => {
+      const p = pts2(b[2]); let cur = [];
+      const flush = () => { if (cur.length >= 2) { const f = []; cur.forEach((q) => f.push(q[0], q[1])); BAR.push([b[0], b[1], f]); } cur = []; };
+      for (let i = 0; i < p.length; i++) {
+        if (i) { const a = p[i - 1], c = p[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k < st; k++) { const q = [a[0] + (c[0] - a[0]) * k / st, a[1] + (c[1] - a[1]) * k / st]; if (onTrack(q[0], q[1])) flush(); else cur.push(q); } }
+        if (onTrack(p[i][0], p[i][1])) flush(); else cur.push(p[i]);
+      }
+      flush();
+    });
+  }
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
-  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046)); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
+  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
   D.road.forEach((r) => { const g = ribbonPoly(pts2(r[2]), r[1], r[0] === 'a' ? -0.012 : r[0] === 'm' ? -0.016 : -0.02, r[0] === 'd' ? rgb(0x7a6a50) : r[0] === 'm' ? rgb(0x4a4d52) : rgb(0x3d4046)); if (g) (r[0] === 'd' ? roadsD : r[0] === 'm' ? roadsM : roadsA).push(g); });
   if (sand.length) addMesh(merge(sand), flatMat(0xffffff, -3));
   if (tar.length) addMesh(merge(tar), flatMat(0xffffff, -3, 0.9));
@@ -1888,26 +1927,6 @@ if (OSM_ON) (function () {
     g.fillStyle = '#4a5058'; g.fillRect(0, 0, 5, h); g.fillRect(32, 0, 5, h);
     g.fillStyle = '#222'; [12, 30, 48].forEach((y) => { g.fillRect(8, y, 3, 3); g.fillRect(40, y, 3, 3); });
   });
-  /* barriers lying on the tarmac (pit-lane splits, crossings) are dropped; the polylines are densified so that no piece can hide inside the track */
-  const BAR = [];
-  {
-    const TC = 12, th = new Map();
-    for (let i = 0; i < N; i++) { const key = Math.floor(TRACK.px[i] / TC) * 100003 + Math.floor(TRACK.pz[i] / TC); let l = th.get(key); if (!l) th.set(key, l = []); l.push(i); }
-    const onTrack = (x, z) => {
-      const cx = Math.floor(x / TC), cz = Math.floor(z / TC); let best = 1e9;
-      for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const l = th.get((cx + u) * 100003 + cz + w); if (!l) continue; for (let k = 0; k < l.length; k++) { const i = l[k], d = Math.hypot(x - TRACK.px[i], z - TRACK.pz[i]); if (d < best) best = d; } }
-      return best < HALF + 0.3;
-    };
-    D.bar.forEach((b) => {
-      const p = pts2(b[2]); let cur = [];
-      const flush = () => { if (cur.length >= 2) { const f = []; cur.forEach((q) => f.push(q[0], q[1])); BAR.push([b[0], b[1], f]); } cur = []; };
-      for (let i = 0; i < p.length; i++) {
-        if (i) { const a = p[i - 1], c = p[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k < st; k++) { const q = [a[0] + (c[0] - a[0]) * k / st, a[1] + (c[1] - a[1]) * k / st]; if (onTrack(q[0], q[1])) flush(); else cur.push(q); } }
-        if (onTrack(p[i][0], p[i][1])) flush(); else cur.push(p[i]);
-      }
-      flush();
-    });
-  }
   {                                                                  // collision grid of every real wall / fence / rail / building / tyre stack
     const CS = 16, grid = new Map(), segs = [];
     const add = (x0, z0, x1, z1) => {
