@@ -257,6 +257,7 @@ TRACK_DATA.suzuka = {"name":"Suzuka","laps":3,"ctrl":[[467.5,-121.4],[475.7,-112
 /* ===== Track geometry (no rendering dependencies) ===== */
 const TRACK_HALF_W = 8;      // asphalt half width (m)
 const KERB_W = 1.6;          // kerb strip width
+var BARRIER = null;     // real barrier segments from the map (grid), used for collisions
 const WALL_D = 15;           // wall distance from centre line
 
 // control points (x, z), start/finish straight begins at the first point
@@ -1099,7 +1100,7 @@ if (!OSM_ON) {                                           // generic gravel strip
 }
 const wallMat = std({ map: wallTex, roughness: 0.7, envMapIntensity: 0.5 });
 const grassPhoto = imgTex(PHOTO.grass, 3000, 3000);
-const groundMat = std({ color: 0x9aa288, map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
+const groundMat = std({ color: new THREE.Color(1.0, 0.85, 0.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
 if (!TERR) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(30, -0.3, 160); ground.receiveShadow = true; scene.add(ground);
@@ -1114,7 +1115,7 @@ if (!TERR) {
   }));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
-  const VG = 34, vm = std({ vertexColors: true, color: 0xe8f0d4, map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(1.8, 1.15, 1.4), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   [1, -1].forEach((sg) => {
     const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vcol = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
     for (let i = 0; i <= N; i++) { const k = i % N; for (let r = 0; r <= rows; r++) {
@@ -1856,7 +1857,7 @@ if (OSM_ON) (function () {
 
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
-  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? -0.05 : -0.03, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046)); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
+  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046)); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
   D.road.forEach((r) => { const g = ribbonPoly(pts2(r[2]), r[1], r[0] === 'a' ? -0.012 : r[0] === 'm' ? -0.016 : -0.02, r[0] === 'd' ? rgb(0x7a6a50) : r[0] === 'm' ? rgb(0x4a4d52) : rgb(0x3d4046)); if (g) (r[0] === 'd' ? roadsD : r[0] === 'm' ? roadsM : roadsA).push(g); });
   if (sand.length) addMesh(merge(sand), flatMat(0xffffff, -3));
   if (tar.length) addMesh(merge(tar), flatMat(0xffffff, -3, 0.9));
@@ -1874,8 +1875,19 @@ if (OSM_ON) (function () {
     g.fillStyle = '#4a5058'; g.fillRect(0, 0, 5, h); g.fillRect(32, 0, 5, h);
     g.fillStyle = '#222'; [12, 30, 48].forEach((y) => { g.fillRect(8, y, 3, 3); g.fillRect(40, y, 3, 3); });
   });
+  {                                                                  // collision grid of every real wall / fence / rail
+    const CS = 16, grid = new Map(), segs = [];
+    D.bar.forEach((b) => { const p = pts2(b[2]); for (let i = 0; i + 1 < p.length; i++) {
+      const a = p[i], c = p[i + 1], id = segs.length; segs.push([a[0], a[1], c[0], c[1]]);
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 6));
+      const seen = new Set();
+      for (let k = 0; k <= st; k++) { const x = a[0] + (c[0] - a[0]) * k / st, z = a[1] + (c[1] - a[1]) * k / st;
+        for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const key = (Math.floor(x / CS) + u) * 100003 + (Math.floor(z / CS) + w); if (seen.has(key)) continue; seen.add(key); let l = grid.get(key); if (!l) grid.set(key, l = []); l.push(id); } }
+    } });
+    BARRIER = { CS, grid, segs };
+  }
   const wallsG = [], fenceG = [], railG = [], white = [1, 1, 1];
-  D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 3, 1 / 3)); else railG.push(stripPoly(p, 0.8, white, 6)); });
+  D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 1.5, 1 / 1.5)); else railG.push(stripPoly(p, 0.8, white, 6)); });
   /* advertising banners (invented brands) on concrete walls that face the circuit */
   const banTex = canvasTex(2048, 64, (g, w, h) => {
     const B = [['VELOX', '#d7261e', '#ffffff'], ['NORDA OIL', '#0f4c9c', '#ffd200'], ['AEROLINE', '#ffffff', '#0b3d91'], ['KINETIK', '#111111', '#ff7a00'], ['TERRAFIN', '#1f8a4c', '#ffffff'], ['ORBITA', '#6a1b9a', '#ffffff'], ['STRATO', '#ffd200', '#111111'], ['LUMEN', '#00a3c4', '#ffffff']];
@@ -2256,6 +2268,28 @@ function updatePlayer(dt) {
       shake = Math.min(1, vn / 18); if (vn > 4) thump(Math.min(1, vn / 20));
     }
     wallScrape = Math.max(wallScrape, Math.hypot(P.vx, P.vy) * 0.5);
+  }
+  // real barriers (walls, fences, guard rails from the map)
+  if (BARRIER && Math.abs(dyAt(PS)) < 1.5) {
+    const sp = Math.sin(P.phi), co = Math.cos(P.phi), R = 1.15;
+    for (const off of [-1.6, 0, 1.6]) {
+      const qx = P.x + sp * off, qz = P.z + co * off, l = BARRIER.grid.get(Math.floor(qx / BARRIER.CS) * 100003 + Math.floor(qz / BARRIER.CS));
+      if (!l) continue;
+      for (let m = 0; m < l.length; m++) {
+        const sg = BARRIER.segs[l[m]], ex = sg[2] - sg[0], ez = sg[3] - sg[1], el = ex * ex + ez * ez || 1e-6;
+        let t = ((qx - sg[0]) * ex + (qz - sg[1]) * ez) / el; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const cx = sg[0] + ex * t, cz = sg[1] + ez * t, dx = qx - cx, dz = qz - cz, dd = Math.hypot(dx, dz);
+        if (dd >= R || dd < 1e-4) continue;
+        const ii = loc.i, side = (cx - TRACK.px[ii]) * TRACK.lx[ii] + (cz - TRACK.pz[ii]) * TRACK.lz[ii];
+        if (Math.abs(side) < HALF + 0.3) continue;                         // a barrier lying on the track itself: ignore
+        const nx = dx / dd, nz = dz / dd;
+        P.x += nx * (R - dd); P.z += nz * (R - dd);
+        let wx = P.vx * sp + P.vy * co, wz = P.vx * co - P.vy * sp;
+        const vn = wx * nx + wz * nz;
+        if (vn < 0) { wx -= 1.25 * vn * nx; wz -= 1.25 * vn * nz; wx *= 0.97; wz *= 0.97; P.vx = wx * sp + wz * co; P.vy = wx * co - wz * sp; P.w *= 0.7; shake = Math.max(shake, Math.min(1, -vn / 18)); if (vn < -4) thump(Math.min(1, -vn / 20)); }
+        wallScrape = Math.max(wallScrape, Math.hypot(P.vx, P.vy) * 0.5);
+      }
+    }
   }
   // car-to-car contact (two circles per car)
   const fx = Math.sin(P.phi), fz = Math.cos(P.phi);
