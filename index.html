@@ -200,6 +200,7 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
       <div class="row"><label>Bremshilfe</label><div class="seg" id="sAB"></div></div>
       <div class="row"><label>Gas</label><div class="seg" id="sGas"></div></div>
       <div class="row"><label>Grafik</label><div class="seg" id="sQual"></div></div>
+      <div class="row"><label>Effekte</label><div class="seg" id="sFx"></div></div>
     </div>
     <div id="imp" hidden style="margin:6px 2px 0;font-size:12px"><button type="button" id="impBtn" class="carcard" style="width:auto;display:inline-block;padding:8px 12px">Eigene Autos importieren (.glb / Profil / Katalog)</button> <button type="button" id="impDel" class="carcard" style="width:auto;display:inline-block;padding:8px 12px;opacity:.7">Entfernen</button><input type="file" id="impFile" accept=".glb,.json,model/gltf-binary,application/json" multiple hidden><div id="impNote" style="opacity:.7;margin-top:4px"></div><div style="opacity:.5;margin-top:4px;line-height:1.4">Die Modelldateien bleiben nur auf diesem Gerät. Du brauchst eigene Dateien und musst die Lizenz des jeweiligen Modells beachten.</div></div>
     <p class="hint">Strecke &bdquo;Rheinebene GP&ldquo;: Streckenverlauf nach Kartendaten von &copy; OpenStreetMap-Mitwirkende (ODbL), frei nachgezeichnet und ohne Höhenprofil.</p>
@@ -865,7 +866,7 @@ const $ = (id) => document.getElementById(id);
 const fatal = (m) => { const f = $('fatal'); f.hidden = false; f.querySelector('p').textContent = m; };
 if (typeof THREE === 'undefined') { fatal('3D-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.'); return; }
 
-const SET = { car: 0, diff: 1, assist: true, autogas: true, showLine: true, lineAssist: false, autobrake: false, quality: 'high', sound: true };
+const SET = { car: 0, diff: 1, assist: true, autogas: true, showLine: true, lineAssist: false, autobrake: false, quality: 'high', sound: true, fx: true };
 try { Object.assign(SET, JSON.parse(localStorage.getItem('apexline') || '{}')); } catch (e) {}
 const SETUP_DEF = { camber: 2.5, press: 2.0, wing: 5, bias: 68, spring: 5 };
 const SETUP_RANGE = { camber: [1, 4, 0.1, 'Sturz', '°', -1], press: [1.6, 2.4, 0.05, 'Reifendruck', ' bar', 1], wing: [0, 10, 1, 'Heckflügel', '', 1], bias: [58, 76, 1, 'Bremsbalance vorn', ' %', 1], spring: [1, 9, 1, 'Federung', '', 1] };
@@ -938,7 +939,7 @@ function poseAt(s, d) {
   return { x: x + tz * d, z: z - tx * d, y: HGT(x + tz * d, z - tx * d) + dyAt(s), phi: Math.atan2(tx, tz), tx, tz, lx: tz, lz: -tx };
 }
 
-let renderer;
+let renderer, POST = null;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' });
 } catch (e) { fatal('WebGL wird auf diesem Gerät nicht unterstützt.'); return; }
@@ -954,6 +955,7 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (POST) POST.resize();
 }
 window.addEventListener('resize', resize); resize();
 
@@ -2554,6 +2556,91 @@ function updateAudio() {
   A.master.gain.setTargetAtTime(SET.sound ? 0.7 : 0, t, 0.05);
 }
 
+/* ---- post-processing: HDR render target, soft bloom, filmic tone curve + colour grade, vignette (own passes, no external libs).
+   Falls back to the plain renderer when unsupported, when it fails, or when SET.fx is off. ---- */
+POST = (function () {
+  const gl = renderer.getContext(), webgl2 = !!renderer.capabilities.isWebGL2;
+  const hasFloat = webgl2 && (renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'));
+  const api = { on: false, ok: hasFloat && /^(?!.*[?&]fx=0)/.test(location.search), frames: 0 };
+  if (!api.ok) { api.render = (s, c) => renderer.render(s, c); api.resize = () => {}; return api; }
+  const T = THREE, size = new T.Vector2();
+  const mkRT = (w, h, ms) => { const o = { format: T.RGBAFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: !!ms, stencilBuffer: false }; if (ms) { o.samples = 4; return new T.WebGLMultisampleRenderTarget(w, h, o); } return new T.WebGLRenderTarget(w, h, o); };
+  let rtMain = null, rtA = null, rtB = null, rtC = null;
+  const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quadScene = new T.Scene();
+  const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
+  const quad = new T.Mesh(tri, null); quad.frustumCulled = false; quadScene.add(quad);
+  const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const brightM = new T.ShaderMaterial({ uniforms: { t: { value: null }, texel: { value: new T.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false, fragmentShader: `
+    uniform sampler2D t; uniform vec2 texel; varying vec2 vUv;
+    vec3 tap(vec2 o){ vec3 c = texture2D(t, vUv + o * texel).rgb; return min(c, vec3(24.0)); }
+    void main(){
+      vec3 c = tap(vec2(-1.0,-1.0)) + tap(vec2(1.0,-1.0)) + tap(vec2(-1.0,1.0)) + tap(vec2(1.0,1.0)); c *= 0.25;
+      float l = max(c.r, max(c.g, c.b)); float k = clamp((l - 1.0) / 1.6, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);
+      gl_FragColor = vec4(c * k, 1.0);
+    }` });
+  const blurM = new T.ShaderMaterial({ uniforms: { t: { value: null }, dir: { value: new T.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false, fragmentShader: `
+    uniform sampler2D t; uniform vec2 dir; varying vec2 vUv;
+    void main(){
+      vec3 s = texture2D(t, vUv).rgb * 0.2270270270;
+      s += (texture2D(t, vUv + dir * 1.3846153846).rgb + texture2D(t, vUv - dir * 1.3846153846).rgb) * 0.3162162162;
+      s += (texture2D(t, vUv + dir * 3.2307692308).rgb + texture2D(t, vUv - dir * 3.2307692308).rgb) * 0.0702702703;
+      gl_FragColor = vec4(s, 1.0);
+    }` });
+  const compM = new T.ShaderMaterial({ uniforms: { t: { value: null }, bloom: { value: null }, bk: { value: 0.32 }, exposure: { value: 1.0 }, time: { value: 0 } }, vertexShader: VS, depthTest: false, depthWrite: false, fragmentShader: `
+    uniform sampler2D t, bloom; uniform float bk, exposure, time; varying vec2 vUv;
+    vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+    vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec3 c = texture2D(t, vUv).rgb + texture2D(bloom, vUv).rgb * bk;
+      c *= exposure * 0.86;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(c, c * vec3(0.96, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.5, l));      // cool shadows
+      c = mix(c, c * vec3(1.05, 1.0, 0.93), smoothstep(0.35, 1.6, l));            // warm highlights
+      c = aces(c);
+      float g = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(g), c, 1.14);  // saturation
+      c = clamp(c, 0.0, 1.0);
+      c = toSRGB(c);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);                                  // gentle S-curve
+      vec2 q = vUv - 0.5; float v = 1.0 - dot(q, q) * 0.62; c *= v;
+      c += (hash(gl_FragCoord.xy + time) - 0.5) / 255.0;                          // dither against banding
+      gl_FragColor = vec4(c, 1.0);
+    }` });
+  function resize() {
+    renderer.getDrawingBufferSize(size); const w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0), bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
+    [rtMain, rtA, rtB, rtC].forEach((r) => r && r.dispose());
+    rtMain = mkRT(w, h, true); rtA = mkRT(bw, bh, false); rtB = mkRT(bw, bh, false); rtC = null;
+    brightM.uniforms.texel.value.set(1 / w, 1 / h);
+  }
+  function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
+  function fallback(why) { api.on = false; renderer.setRenderTarget(null); renderer.toneMapping = T.ACESFilmicToneMapping; try { console.warn('post off:', why); } catch (e) {} }
+  api.resize = () => { if (api.on) { try { resize(); } catch (e) { fallback(e); } } };
+  api.render = (scene, camera) => {
+    const want = SET.fx !== false && api.ok;
+    if (want && !api.on && !api.failed) { try { resize(); api.on = true; renderer.toneMapping = T.NoToneMapping; } catch (e) { api.failed = true; fallback(e); } }
+    if (!want && api.on) fallback('switched off');
+    if (!api.on) { renderer.render(scene, camera); return; }
+    try {
+      renderer.setRenderTarget(rtMain); renderer.render(scene, camera);
+      const bw = rtA.width, bh = rtA.height;
+      brightM.uniforms.t.value = rtMain.texture; pass(brightM, rtA);
+      blurM.uniforms.t.value = rtA.texture; blurM.uniforms.dir.value.set(1 / bw, 0); pass(blurM, rtB);
+      blurM.uniforms.t.value = rtB.texture; blurM.uniforms.dir.value.set(0, 1 / bh); pass(blurM, rtA);
+      blurM.uniforms.t.value = rtA.texture; blurM.uniforms.dir.value.set(2.2 / bw, 0); pass(blurM, rtB);
+      blurM.uniforms.t.value = rtB.texture; blurM.uniforms.dir.value.set(0, 2.2 / bh); pass(blurM, rtA);
+      compM.uniforms.t.value = rtMain.texture; compM.uniforms.bloom.value = rtA.texture; compM.uniforms.time.value = (api.frames % 97) * 1.37;
+      pass(compM, null);
+      api.frames++;
+      if (api.frames === 8 || api.frames === 40) {                      // safety net: a black picture means the device cannot do it, so switch off
+        const px = new Uint8Array(4), cv = renderer.domElement, x = Math.floor(cv.width / 2);
+        let sum = 0; [0.9, 0.7, 0.5].forEach((f) => { gl.readPixels(x, Math.floor(cv.height * f), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; });
+        if (sum < 6) { api.failed = true; fallback('black frame'); }
+      }
+    } catch (e) { api.failed = true; fallback(e); }
+  };
+  return api;
+})();
+
 /* ===== Part 4: camera, HUD, audio, UI, main loop ===== */
 function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); toastT = 2.2; }
@@ -2701,7 +2788,7 @@ function frame(now) {
   sun.position.set(Math.round(tc.x) + SUN.x * 150, gy + SUN.y * 150, Math.round(tc.z) + SUN.z * 150);
   sun.target.position.set(Math.round(tc.x), gy, Math.round(tc.z)); sun.target.updateMatrixWorld();
   updateCamera(dt); updateTags(); updateAudio();
-  renderer.render(scene, camera);
+  POST.render(scene, camera);
   // adaptive resolution
   if (dt > 0.026) { slow++; fast = 0; } else if (dt < 0.019) { fast++; slow = Math.max(0, slow - 1); }
   const prTarget = Math.min(window.devicePixelRatio || 1, SET.quality === 'high' ? 2 : 1.25), prFloor = Math.min(prTarget, 1.5);   // never drop below 1.5 on iPad: lower looked blurry
@@ -2896,6 +2983,7 @@ function buildMenu() {
   seg('sLA', [['Aus', false], ['An', true]], !!SET.lineAssist, (v) => { SET.lineAssist = v; });
   seg('sAB', [['Aus', false], ['An', true]], !!SET.autobrake, (v) => { SET.autobrake = v; });
   seg('sGas', [['Automatisch', true], ['Manuell', false]], SET.autogas, (v) => { SET.autogas = v; document.body.classList.toggle('autogas', v); });
+  seg('sFx', [['An', true], ['Aus', false]], SET.fx !== false, (v) => { SET.fx = v; saveSet(); });
   seg('sQual', [['Hoch', 'high'], ['Normal', 'low']], SET.quality, (v) => { SET.quality = v; pixelRatio = Math.min(window.devicePixelRatio || 1, v === 'high' ? 2 : 1.25); resize(); });
 }
 const show = (id, on) => { $(id).hidden = !on; };
