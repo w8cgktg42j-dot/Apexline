@@ -1069,7 +1069,7 @@ function asphaltDraw(g, w, h, bumpOnly) {
 const asphaltTex = canvasTex(1024, 1024, (g, w, h) => { _seed = 777; asphaltDraw(g, w, h, false); });
 const asphaltBump = canvasTex(1024, 1024, (g, w, h) => { _seed = 778; asphaltDraw(g, w, h, true); });
 const kerbTex = canvasTex(64, 128, (g, w, h) => {
-  g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f2f2f2'; g.fillRect(0, h / 2, w, h / 2);
+  g.fillStyle = '#b3162c'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#c9c9c5'; g.fillRect(0, h / 2, w, h / 2); noise(g, w, h, 22);
 });
 const grassTex = canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#56773a'; g.fillRect(0, 0, w, h); noise(g, w, h, 34);
@@ -1116,7 +1116,7 @@ function ribbon(d0, d1, y0, y1, vLen, mat, flat, keep) {
 const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ side: THREE.DoubleSide, metalness: 0, roughness: 0.95, envMapIntensity: 0.3 }, o));
 const KW = KERB_W, GR = 8;
 ribbon(HALF, -HALF, 0, 0, 16, std({ map: asphaltTex, bumpMap: asphaltBump, bumpScale: 0.5, roughness: 0.9, envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), true);
-const kerbMat = std({ map: kerbTex, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const kerbMat = std({ map: kerbTex, roughness: 0.85, envMapIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 let kerbKeep = null;
 if (OSM_ON) { const near = new Float32Array(N); for (let i = 0; i < N; i++) { let m = 0; for (let k = -8; k <= 8; k++) m = Math.max(m, Math.abs(TRACK.kappa[(i + k + N) % N])); near[i] = m; } kerbKeep = (i) => near[i % N] > 0.0035; }   // real tracks: kerbs only in and around corners
 if (BRIDGE) [1, -1].forEach((sg) => {                          // bridge abutment walls and parapets
