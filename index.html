@@ -1942,8 +1942,19 @@ if (OSM_ON) (function () {
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
   D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
   D.road.forEach((r) => { const g = ribbonPoly(pts2(r[2]), r[1], r[0] === 'a' ? -0.012 : r[0] === 'm' ? -0.016 : -0.02, r[0] === 'd' ? rgb(0x7a6a50) : r[0] === 'm' ? rgb(0x4a4d52) : rgb(0x3d4046)); if (g) (r[0] === 'd' ? roadsD : r[0] === 'm' ? roadsM : roadsA).push(g); });
-  if (sand.length) addMesh(merge(sand), flatMat(0xffffff, -3));
-  if (tar.length) addMesh(merge(tar), flatMat(0xffffff, -3, 0.9));
+  const grainTex = (base, amp, spots, dark) => canvasTex(512, 512, (g, w, h) => {      // seamless grain, world-mapped (one tile = 6 m)
+    g.fillStyle = 'rgb(' + base + ',' + base + ',' + base + ')'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { const x = Math.random() * w, y = Math.random() * h, r = 30 + Math.random() * 90, v = base + (Math.random() - 0.5) * amp * 1.4;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const gr = g.createRadialGradient(x + dx * w, y + dy * h, 0, x + dx * w, y + dy * h, r); gr.addColorStop(0, 'rgba(' + v + ',' + v + ',' + v + ',0.35)'); gr.addColorStop(1, 'rgba(' + v + ',' + v + ',' + v + ',0)'); g.fillStyle = gr; g.fillRect(x + dx * w - r, y + dy * h - r, 2 * r, 2 * r); } }
+    const id = g.getImageData(0, 0, w, h), d = id.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * amp; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(id, 0, 0);
+    for (let i = 0; i < spots; i++) { const x = Math.random() * w, y = Math.random() * h, r = 0.6 + Math.random() * 1.6, v = Math.random() < 0.5 ? dark : 255; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.35)'; g.fillRect(x, y, r, r); }
+  });
+  const sandMat = flatMat(0xffffff, -3); sandMat.map = grainTex(228, 46, 5000, 120);
+  const tarMat = flatMat(0xffffff, -3, 0.9); tarMat.map = grainTex(215, 40, 4000, 90);
+  if (sand.length) addMesh(merge(sand), sandMat);
+  if (tar.length) addMesh(merge(tar), tarMat);
   if (water.length) addMesh(merge(water), flatMat(0xffffff, -2, 0.15, 0.1));
   if (roadsA.length) addMesh(merge(roadsA), flatMat(0xffffff, -4));
   if (roadsM.length) addMesh(merge(roadsM), flatMat(0xffffff, -4));
