@@ -2723,6 +2723,10 @@ function emit(x, z, color, size) {
   const p = puffs[puffI++ % puffs.length]; p.sp.position.set(x, 0.3 + HGT(x, z), z); p.sp.material.color.setHex(color);
   p.life = p.max = 0.9 + Math.random() * 0.5; p.size = size; p.vy = 0.6 + Math.random() * 0.8; p.sp.visible = true;
 }
+const SK_N = 1600, skPos = new Float32Array(SK_N * 12), skGeo = new THREE.BufferGeometry(), skPrev = [null, null]; let skI = 0;
+skGeo.setAttribute('position', new THREE.BufferAttribute(skPos, 3)); { const ix = []; for (let i = 0; i < SK_N; i++) { const b = i * 4; ix.push(b, b + 1, b + 2, b, b + 2, b + 3); } skGeo.setIndex(ix); } skGeo.setDrawRange(0, 0);
+const skMesh = new THREE.Mesh(skGeo, new THREE.MeshBasicMaterial({ color: 0x050506, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 }));
+skMesh.frustumCulled = false; skMesh.renderOrder = 1; scene.add(skMesh);
 function updatePuffs(dt) {
   puffs.forEach((p) => {
     if (p.life <= 0) return; p.life -= dt;
@@ -2736,6 +2740,21 @@ function updatePuffs(dt) {
     const sgn = Math.random() < 0.5 ? 1 : -1;
     emit(P.x - sp * 1.3 + co * 0.85 * sgn, P.z - co * 1.3 - sp * 0.85 * sgn, smoke ? 0xe8e8e8 : 0x8a7a5a, smoke ? 1.6 : 1.3);
   }
+  /* rubber marks: one dark quad per frame and rear wheel while the tyres slip or lock on the tarmac */
+  const onTar = Math.abs(loc.d) < HALF + 0.2, mark = smoke && onTar;
+  [1, -1].forEach((sg, wi) => {
+    const wx = P.x - sp * 1.3 + co * 0.85 * sg, wz = P.z - co * 1.3 - sp * 0.85 * sg, pv = skPrev[wi];
+    if (!mark) { skPrev[wi] = null; return; }
+    const y = (player && player.mesh && player.mesh.root ? player.mesh.root.position.y : HGT(wx, wz)) + 0.025;
+    if (pv) {
+      const dx = wx - pv[0], dz = wz - pv[1], l = Math.hypot(dx, dz);
+      if (l > 0.35 && l < 4) {
+        const nx = -dz / l * 0.14, nz = dx / l * 0.14, o = (skI++ % SK_N) * 12;
+        skPos.set([pv[0] + nx, pv[2], pv[1] + nz, pv[0] - nx, pv[2], pv[1] - nz, wx - nx, y, wz - nz, wx + nx, y, wz + nz], o);
+        skGeo.attributes.position.needsUpdate = true; skGeo.setDrawRange(0, Math.min(skI, SK_N) * 6); skPrev[wi] = [wx, wz, y];
+      }
+    } else skPrev[wi] = [wx, wz, y];
+  });
 }
 
 /* ---- camera ---- */
@@ -3073,7 +3092,7 @@ function bindHold(id, key) {
 }
 bindHold('bL', 'l'); bindHold('bR', 'r'); bindHold('bGas', 'gas'); bindHold('bBrk', 'brk');
 function pause(on) { if (on && state === 'racing') setState('paused'); else if (!on && state === 'paused') { state = 'racing'; $('pause').hidden = true; last = performance.now(); } }
-function startRace() { initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; $('garage').hidden = true; }
+function startRace() { skI = 0; skGeo.setDrawRange(0, 0); skPrev[0] = skPrev[1] = null; initAudio(); setState('countdown'); startCountdown(); $('hud').hidden = false; $('menu').hidden = true; $('garage').hidden = true; }
 $('bStart').addEventListener('click', startRace);
 $('bAgain').addEventListener('click', startRace);
 $('bMenu').addEventListener('click', () => { setState('menu'); prepareGrid(); showMsg('', 0); });
@@ -3109,6 +3128,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v43</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v44</div>
 </body>
 </html>
