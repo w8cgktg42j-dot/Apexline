@@ -98,6 +98,8 @@ body.autogas #bGas{display:none}
 .home{width:min(400px,100%);padding:8px 4px 8px calc(var(--sl) + 8px);align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .home h1{font-size:64px}.home .sub{margin:0 0 6px}
 .curcar{border-left:3px solid var(--accent);padding:6px 0 6px 14px;margin:4px 0 8px}
+.money{font:700 17px var(--disp);letter-spacing:.1em;color:#ffb36b;margin:2px 0 10px 17px}
+#finPrize{margin:8px 0;font-size:15px;line-height:1.5}#finPrize b{color:#ffb36b;font:700 22px var(--disp)}#finPrize .ach{color:#7dd87d}#finPrize small{color:var(--muted)}
 .curcar small{display:block;color:var(--muted);font:600 13px var(--disp);letter-spacing:.16em;text-transform:uppercase}
 .curcar b{display:block;font:700 34px/1.05 var(--disp);letter-spacing:.02em}
 .curcar i{font-style:normal;color:var(--muted);font-size:13px}
@@ -175,6 +177,7 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
     <h1>Apex<span>line</span></h1>
     <p class="sub">3D-Rennspiel &middot; 3 Runden gegen 5 Gegner</p>
     <div class="curcar" id="curCar"></div>
+    <div class="money" id="moneyTag"></div>
     <button class="primary" id="bStart" type="button">Rennen starten</button>
     <div class="navrow"><button class="ghost" id="bGarage" type="button">Fuhrpark</button><button class="ghost" id="bOpts" type="button">Einstellungen</button></div>
   </div>
@@ -237,7 +240,7 @@ h1{text-shadow:0 4px 30px rgba(0,0,0,.6)}
   <div class="btns" style="margin:14px 0"><button class="primary" id="bResume" type="button">Weiterfahren</button></div>
   <div class="ptabs seg" id="pTabs"></div><div id="pBody"></div>
   <div class="btns" style="margin-top:14px"><button class="ghost" id="bMenu2" type="button">Zum Menü</button></div></div></div>
-<div id="finish" class="overlay" hidden><div class="card"><h2 id="finTitle">Ziel</h2><div id="finBest"></div><ol id="finList"></ol>
+<div id="finish" class="overlay" hidden><div class="card"><h2 id="finTitle">Ziel</h2><div id="finBest"></div><div id="finPrize"></div><ol id="finList"></ol>
   <div class="btns"><button class="primary" id="bAgain" type="button">Nochmal fahren</button><button class="ghost" id="bMenu" type="button">Zum Menü</button></div></div></div>
 
 <script>window.addEventListener("error",function(e){var f=document.getElementById("fatal");if(f&&e.message&&!/ResizeObserver/.test(e.message)&&!(e.message==="Script error."&&!e.lineno&&!e.error)){f.hidden=false;f.querySelector("p").textContent="Fehler: "+e.message+" (Zeile "+(e.lineno||"?")+")"+(e.error&&e.error.stack?" | "+String(e.error.stack).split("\n").slice(0,4).join(" / ").slice(0,400):"");}});</script>
@@ -2220,6 +2223,62 @@ if (OSM_ON) (function () {
   });
 })();
 
+/* ---- progression: money, prizes, paint shop, achievements (saved in SET) ---- */
+const PAINTS = [['Werksfarbe', null, 0], ['Weiß', 0xf2f2ee, 1200], ['Schwarz', 0x101114, 1200], ['Rennrot', 0xc8102e, 1500], ['Papaya', 0xff7a1a, 1500], ['Rennblau', 0x1b4fa0, 1500],
+  ['Britisch Grün', 0x0f5a3a, 1800], ['Gelb', 0xf2c200, 1800], ['Silber', 0xb7bcc2, 1800], ['Violett', 0x6a2fb0, 2200]];
+const moneyFmt = (n) => Math.round(n).toLocaleString('de-DE') + ' €';
+function ensureProg() {
+  if (typeof SET.money !== 'number' || !isFinite(SET.money)) SET.money = 15000;
+  SET.paint = SET.paint || {}; SET.paintOwn = SET.paintOwn || {}; SET.ach = SET.ach || {};
+  SET.stats = SET.stats || { races: 0, wins: 0, podiums: 0 };
+}
+ensureProg();
+const hex6 = (v) => '#' + v.toString(16).padStart(6, '0');
+function carPaint(i) { const c = CAR_SPECS[i], v = SET.paint[carKey(i)]; return typeof v === 'number' ? v : c.color; }
+const ACHS = [
+  ['first', 'Erstes Rennen beendet', (S) => S.races >= 1, 2000],
+  ['win1', 'Erster Sieg', (S) => S.wins >= 1, 5000],
+  ['pod5', '5 Podestplätze', (S) => S.podiums >= 5, 8000],
+  ['race10', '10 Rennen beendet', (S) => S.races >= 10, 6000],
+  ['win5', '5 Siege', (S) => S.wins >= 5, 15000],
+  ['hyper', 'Sieg mit einem Hypersportwagen', (S, x) => x.place === 1 && x.cls === 3, 20000],
+  ['win20', '20 Siege', (S) => S.wins >= 20, 40000]
+];
+function awardRace(place, cls, laps) {                 // returns {prize, bonus, news:[names]}
+  ensureProg(); const S = SET.stats;
+  S.races++; if (place === 1) S.wins++; if (place <= 3) S.podiums++;
+  const base = [12000, 7500, 4500, 2500, 1500, 800][place - 1] || 500;
+  const prize = Math.round(base * (1 + cls * 0.35) * Math.max(0.4, (laps || 3) / 3) / 100) * 100;
+  let bonus = 0; const news = [];
+  ACHS.forEach((a) => { if (!SET.ach[a[0]] && a[2](S, { place, cls })) { SET.ach[a[0]] = 1; bonus += a[3]; news.push(a[1]); } });
+  SET.money += prize + bonus; saveSet(); return { prize, bonus, news };
+}
+function refreshMoney() {
+  const el = $('moneyTag'); if (!el) return; ensureProg(); const S = SET.stats;
+  el.textContent = moneyFmt(SET.money) + (S.races ? ' · ' + S.races + ' Rennen · ' + S.wins + ' Siege' : '');
+}
+function applyPaint(k, p) {
+  if (p[1] == null) delete SET.paint[k]; else SET.paint[k] = p[1];
+  saveSet(); prepareGrid(); refreshMoney(); buildGarage();
+}
+function buildPaint(box) {
+  box.innerHTML = ''; ensureProg(); const k = carKey(SET.car), cur = SET.paint[k];
+  const info = document.createElement('p'); info.className = 'hint'; info.textContent = 'Guthaben ' + moneyFmt(SET.money) + '. Gekaufte Lacke gehören dir für dieses Auto.'; box.appendChild(info);
+  PAINTS.forEach((p) => {
+    const own = p[2] === 0 || SET.paintOwn[k + ':' + p[0]], sel = p[1] == null ? typeof cur !== 'number' : cur === p[1];
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'grow' + (sel ? ' on' : ''); b.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;margin:5px 0';
+    const sw = p[1] == null ? 'conic-gradient(#c8102e,#1b4fa0,#f2c200,#0f5a3a,#c8102e)' : hex6(p[1]);
+    b.innerHTML = '<i style="flex:none;width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:' + sw + '"></i><span style="flex:1;text-align:left"><b>' + p[0] + '</b></span><em>' + (sel ? 'Gewählt' : own ? 'Gekauft' : moneyFmt(p[2])) + '</em>';
+    b.addEventListener('click', () => {
+      if (sel) return;
+      if (own) return applyPaint(k, p);
+      if (SET.money < p[2]) { info.textContent = 'Zu wenig Geld: ' + p[0] + ' kostet ' + moneyFmt(p[2]) + '.'; return; }
+      SET.money -= p[2]; SET.paintOwn[k + ':' + p[0]] = 1; applyPaint(k, p);
+    });
+    box.appendChild(b);
+  });
+}
+
 /* ===== Part 3: race state, AI, player update ===== */
 const DIFF = [0.88, 0.95, 1.02], DIFF_NAMES = ['Leicht', 'Mittel', 'Schwer'];
 const AI_NAMES = ['R. Alden', 'M. Okoye', 'S. Lindqvist', 'T. Varga', 'J. Moreau'];
@@ -2259,7 +2318,7 @@ function prepareGrid() {
     const s = -10 - 9 * slot, d = slot % 2 === 0 ? 3.3 : -3.3, pose = poseAt(s, d);
     if (slot === PLAYER_SLOT) {
       P = makeCarState(spec); P.x = pose.x; P.z = pose.z; P.phi = pose.phi; P.hint = -1;
-      player = { name: 'Du', mesh: buildCar(spec, spec.color), progress: s, finish: null, isPlayer: true, lapIdx: -1, sPrev: wrapS(s), d };
+      player = { name: 'Du', mesh: buildCar(spec, carPaint(SET.car)), progress: s, finish: null, isPlayer: true, lapIdx: -1, sPrev: wrapS(s), d };
       racers.push(player);
     } else {
       if (state === 'menu') { ai++; continue; }                                    // rivals are only built for a race
@@ -2449,6 +2508,8 @@ function finishRace() {
   $('finTitle').textContent = place === 1 ? 'Sieg!' : 'Platz ' + place;
   $('finList').innerHTML = list.map((r, i) => '<li' + (r.isPlayer ? ' class="me"' : '') + '><b>' + (i + 1) + '</b><span>' + r.name + (r.carName ? ' <small style="color:var(--muted)">' + shortCar(r.carName) + '</small>' : '') + '</span><em>' + (r.finish !== null ? fmt(r.finish) : 'im Rennen') + '</em></li>').join('');
   $('finBest').textContent = bestLap ? 'Beste Runde ' + fmt(bestLap) : '';
+  { const aw = awardRace(place, carClass(CAR_SPECS[SET.car]), LAPS);
+    $('finPrize').innerHTML = '<b>+' + moneyFmt(aw.prize) + '</b> Preisgeld' + aw.news.map((n) => '<br><span class="ach">Erfolg: ' + n + ' (+' + moneyFmt(ACHS.find((a) => a[1] === n)[3]) + ')</span>').join('') + '<br><small>Guthaben ' + moneyFmt(SET.money) + '</small>'; refreshMoney(); }
   setTimeout(() => { if (state === 'finished') $('finish').hidden = false; }, 1800);
 }
 
@@ -3032,9 +3093,9 @@ function buildGarage() {
   if (e.i !== SET.car || carAnim) return;
   const tabs = document.createElement('div'); tabs.className = 'tabs'; det.appendChild(tabs);
   const body = document.createElement('div'); det.appendChild(body);
-  [['aids', 'Fahrhilfen'], ['setup', 'Setup']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = gTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { gTab = t[0]; buildGarage(); }); tabs.appendChild(b); });
-  if (gTab !== 'setup') gTab = 'aids';
-  (gTab === 'setup' ? buildSetup : buildAids)(body);
+  [['aids', 'Fahrhilfen'], ['setup', 'Setup'], ['paint', 'Lack']].forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.className = gTab === t[0] ? 'on' : ''; b.addEventListener('click', () => { gTab = t[0]; buildGarage(); }); tabs.appendChild(b); });
+  if (gTab !== 'setup' && gTab !== 'paint') gTab = 'aids';
+  (gTab === 'setup' ? buildSetup : gTab === 'paint' ? buildPaint : buildAids)(body);
   const go = document.createElement('button'); go.type = 'button'; go.className = 'primary'; go.style.marginTop = '12px'; go.textContent = 'Rennen starten'; go.addEventListener('click', startRace); det.appendChild(go);
 }
 function garageStep(d) {
@@ -3055,7 +3116,7 @@ function buildPause() {
 }
 function refreshPanels() { if (!$('garage').hidden) buildGarage(); }
 function buildMenu() {
-  const c = CAR_SPECS[SET.car];
+  const c = CAR_SPECS[SET.car]; refreshMoney();
   if (c) $('curCar').innerHTML = '<small>' + brandOf(c) + '</small><b>' + shortName(c.name, brandOf(c)) + '</b><i>' + (c.tag || '') + ' &middot; ' + Math.round(c.power / 900 * 1.36) + ' PS &middot; ' + DRIVE_N[c.drive || 'rwd'] + '</i><i style="display:block;margin-top:2px;color:var(--accent)">Klasse ' + CLASS_NAMES[carClass(c)] + ' &middot; Gegner aus dieser Klasse</i><i style="display:block;margin-top:2px">Strecke: ' + TRACK_INFO.name + ' &middot; ' + (LEN / 1000).toFixed(1) + ' km &middot; ' + LAPS + ' Runden</i>' + (loadMsg ? '<i> &middot; ' + loadMsg + '</i>' : '');
   const seg = (id, vals, cur, cb) => mkSeg($(id), vals, cur, (v) => { cb(v); saveSet(); buildMenu(); });
   mkSeg($('sTrack'), Object.keys(TRACK_LIST).map((k) => [TRACK_LIST[k].name, k]), TRACK_ID, (v) => { if (v === TRACK_ID) return; SET.track = v; saveSet(); location.reload(); });
@@ -3128,6 +3189,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v44</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v45</div>
 </body>
 </html>
