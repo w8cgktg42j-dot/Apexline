@@ -939,7 +939,7 @@ try {
 } catch (e) { fatal('WebGL wird auf diesem Gerät nicht unterstützt.'); return; }
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let pixelRatio = Math.min(window.devicePixelRatio || 1, SET.quality === 'high' ? 2 : 1.25);
@@ -988,7 +988,7 @@ try {
   pm.dispose();
 } catch (e) { /* reflections optional */ }
 
-const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x7d8a5a), 1.15); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x6a7550), 0.98); scene.add(hemi);
 const sun = new THREE.DirectionalLight(srgb(0xffe2b8), 2.6);
 sun.castShadow = true;
 const shSize = SET.quality === 'high' ? 2048 : 1024;
@@ -1099,7 +1099,7 @@ if (!OSM_ON) {                                           // generic gravel strip
 }
 const wallMat = std({ map: wallTex, roughness: 0.7, envMapIntensity: 0.5 });
 const grassPhoto = imgTex(PHOTO.grass, 3000, 3000);
-const groundMat = std({ map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
+const groundMat = std({ color: 0xc4ccb4, map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
 if (!TERR) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(30, -0.3, 160); ground.receiveShadow = true; scene.add(ground);
@@ -1109,17 +1109,17 @@ if (!TERR) {
   const axis = (o, len) => { const a = [o - FAR]; for (let v = 0; v < len - 1; v += cs) a.push(o + v); a.push(o + len, o + len + FAR); return a; };
   const xs = axis(TERR.x0, W), zs = axis(TERR.z0, Hh), pos = new Float32Array(xs.length * zs.length * 3), uv = new Float32Array(xs.length * zs.length * 2), nor = new Float32Array(xs.length * zs.length * 3), idx = [], t3 = [0, 1, 0];
   zs.forEach((z, j) => xs.forEach((x, i) => {
-    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.45, z], k * 3); uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
+    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
     if (i < xs.length - 1 && j < zs.length - 1) { const a = k, b = k + 1, c = k + xs.length, d = c + 1; idx.push(a, c, b, b, c, d); }
   }));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
-  const VG = 34, vm = std({ vertexColors: true, map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const VG = 34, vm = std({ vertexColors: true, color: 0xc4ccb4, map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   [1, -1].forEach((sg) => {
     const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vcol = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
     for (let i = 0; i <= N; i++) { const k = i % N; for (let r = 0; r <= rows; r++) {
       const t = r / rows, d = sg * (e0 + t * VG), x = TRACK.px[k] + TRACK.lx[k] * d, z = TRACK.pz[k] + TRACK.lz[k] * d, o = i * (rows + 1) + r;
-      vp.set([x, HGT(x, z) - 0.04 - 0.41 * t * t, z], o * 3); { const band = Math.floor(i * TRACK.ds / 18) % 2, sh = (band ? 0.86 : 1.06) * (1 - 0.12 * t); vcol.set([sh, sh, sh], o * 3); } vu.set([x / 9000, z / 9000], o * 2); HNRM(x, z, t3); vn.set(t3, o * 3);
+      vp.set([x, HGT(x, z) - 0.04 - 0.86 * t * t, z], o * 3); { const band = Math.floor(i * TRACK.ds / 18) % 2, sh = (band ? 0.86 : 1.06) * (1 - 0.12 * t); vcol.set([sh, sh, sh], o * 3); } vu.set([x / 9000, z / 9000], o * 2); HNRM(x, z, t3); vn.set(t3, o * 3);
       if (i < N && r < rows) { const a = o, b = o + 1, c = o + rows + 1, dd = c + 1; if (sg > 0) vi.push(a, b, c, b, dd, c); else vi.push(a, c, b, b, c, dd); }
     } }
     const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setAttribute('color', new THREE.BufferAttribute(vcol, 3)); vg.setAttribute('uv', new THREE.BufferAttribute(vu, 2)); vg.setAttribute('normal', new THREE.BufferAttribute(vn, 3)); vg.setIndex(vi);
@@ -1841,11 +1841,11 @@ if (OSM_ON) (function () {
     }
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
   };
-  const stripPoly = (p, h, c, lenPer) => {                       // vertical wall / fence / rail along a polyline
+  const stripPoly = (p, h, c, lenPer, vs) => {                       // vertical wall / fence / rail along a polyline
     const pos = [], uv = [], col = [], idx = []; let acc = 0;
     for (let i = 0; i < p.length; i++) {
       if (i) acc += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-      { const hb = HGT(p[i][0], p[i][1]); pos.push(p[i][0], hb, p[i][1], p[i][0], hb + h, p[i][1]); } uv.push(acc / lenPer, 0, acc / lenPer, 1); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
+      { const hb = HGT(p[i][0], p[i][1]); pos.push(p[i][0], hb, p[i][1], p[i][0], hb + h, p[i][1]); } uv.push(acc / lenPer, 0, acc / lenPer, vs ? h * vs : 1); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
       if (i < p.length - 1) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     }
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
@@ -1869,7 +1869,7 @@ if (OSM_ON) (function () {
   const fenceTex = canvasTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(190,196,202,0.95)'; g.lineWidth = 1.2; for (let k = -h; k < w + h; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k + h, 0); g.lineTo(k, h); g.stroke(); } });
   const railTex = canvasTex(64, 16, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); ['#7a8087', '#d0d5d9', '#8d949b', '#5f666d'].forEach((c, i) => gr.addColorStop(i / 3, c)); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const wallsG = [], fenceG = [], railG = [], white = [1, 1, 1];
-  D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 2.5)); else railG.push(stripPoly(p, 0.8, white, 6)); });
+  D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 3, 1 / 3)); else railG.push(stripPoly(p, 0.8, white, 6)); });
   /* advertising banners (invented brands) on concrete walls that face the circuit */
   const banTex = canvasTex(2048, 64, (g, w, h) => {
     const B = [['VELOX', '#d7261e', '#ffffff'], ['NORDA OIL', '#0f4c9c', '#ffd200'], ['AEROLINE', '#ffffff', '#0b3d91'], ['KINETIK', '#111111', '#ff7a00'], ['TERRAFIN', '#1f8a4c', '#ffffff'], ['ORBITA', '#6a1b9a', '#ffffff'], ['STRATO', '#ffd200', '#111111'], ['LUMEN', '#00a3c4', '#ffffff']];
@@ -1884,7 +1884,7 @@ if (OSM_ON) (function () {
     const a = p[Math.max(0, Math.floor(p.length / 2) - 1)], c = p[Math.min(p.length - 1, Math.floor(p.length / 2) + 1)];
     let nx = -(c[1] - a[1]), nz = c[0] - a[0]; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
     if (nx * (TRACK.px[bi] - m[0]) + nz * (TRACK.pz[bi] - m[1]) < 0) { nx = -nx; nz = -nz; }
-    const q = p.map((v) => [v[0] + nx * 0.05, v[1] + nz * 0.05]), g = stripPoly(q, 0.9, white, 32);
+    const q = p.map((v) => [v[0] + nx * 0.05, v[1] + nz * 0.05]); if ((c[0] - a[0]) * nz - (c[1] - a[1]) * nx < 0) q.reverse(); const g = stripPoly(q, 0.9, white, 32);
     for (let i = 1; i < g.pos.length; i += 6) { g.pos[i] += 0.25; }       // lower edge above the foot
     banG.push(g);
   });
