@@ -1427,6 +1427,15 @@ function aoTexture() {
 const geoCache = {};
 const cyl = (r, w, seg) => { const k = r + '_' + w + '_' + seg; return geoCache[k] || (geoCache[k] = new THREE.CylinderGeometry(r, r, w, seg)); };
 
+/* the wheel's pivot must sit exactly on the axle, otherwise the tyre wobbles when it spins or steers: re-centre it on the spinning parts */
+function recentreWheel(root, pivot, spin) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(spin); if (box.isEmpty()) return;
+  const cw = box.getCenter(new THREE.Vector3()), cl = root.worldToLocal(cw.clone()), d = cl.clone().sub(pivot.position);
+  if (d.length() < 1e-4 || d.length() > 0.3) return;
+  pivot.position.add(d); pivot.children.forEach((ch) => { if (ch !== spin) ch.position.sub(d); }); spin.children.forEach((ch) => ch.position.sub(d));
+  root.updateMatrixWorld(true);
+}
 /* ---- car built from an external GLB model (see glb.js); wheels are re-parented so they spin / steer like the procedural cars ---- */
 function buildModelCar(spec) {
   const src = MODEL_CACHE[spec.model], M = spec.m;       // M: { scale, dy, wheelNodes: [names], len }
@@ -1440,7 +1449,7 @@ function buildModelCar(spec) {
     const pivot = new THREE.Group(), spin = new THREE.Group(); pivot.add(spin); pivot.position.copy(c); root.add(pivot);
     root.updateMatrixWorld(true);
     g.children.slice().forEach((ch) => { if (/CALIPER/i.test(ch.name)) pivot.attach(ch); else spin.attach(ch); });
-    wheels.push({ pivot, spin, front: c.z > 0 });
+    recentreWheel(root, pivot, spin); wheels.push({ pivot, spin, front: c.z > 0 });
   });
   root.traverse((m) => { if (m.isMesh) { m.castShadow = !(m.material && m.material.transparent); } });
   const half = M.len / 2, ao = new THREE.Mesh(new THREE.PlaneGeometry(2.7, M.len + 1.6), new THREE.MeshBasicMaterial({ map: aoTexture(), transparent: true, depthWrite: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
@@ -1494,7 +1503,7 @@ function buildRemoteCar(spec) {
       if (s.z !== wi) return; const m2 = new THREE.Mesh(s.geo, s.mat), src2 = meshes[s.key];
       m2.matrixAutoUpdate = false; m2.matrix.copy(src2.matrixWorld); root.add(m2); root.updateMatrixWorld(true); (s.fix ? pivot : spin).attach(m2); m2.matrixAutoUpdate = true;
     });
-    wheels.push({ pivot, spin, front: w.front, r: w.r });
+    recentreWheel(root, pivot, spin); wheels.push({ pivot, spin, front: w.front, r: w.r });
   });
   const bb = new THREE.Box3(), sz = new THREE.Vector3();
   root.traverse((m) => { if (m.isMesh) { bb.setFromObject(m); bb.getSize(sz); m.castShadow = !(m.material && m.material.transparent) && sz.length() > 1.0; } });
