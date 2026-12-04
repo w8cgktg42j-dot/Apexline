@@ -517,12 +517,14 @@ function stepCar(c, inp, surfMu, dt) {
 
   // lateral tyre forces
   const vxa = Math.sqrt(c.vx * c.vx + 25);
-  const alphaF = Math.atan2(c.vy + s.a * c.w, vxa) - delta;
-  const alphaR = Math.atan2(c.vy - s.b * c.w, vxa);
+  const vxs = c.vx >= 0 ? vxa : -vxa;                                  // reversing: steering and slip angles flip, like in a real car
+  const alphaF = Math.atan((c.vy + s.a * c.w) / vxs) - delta;
+  const alphaR = Math.atan((c.vy - s.b * c.w) / vxs);
   const DfL = Math.sqrt(Math.max(Df * Df - Fxf_c * Fxf_c, (0.18 * Df) ** 2));
   const DrL = Math.sqrt(Math.max(Dr * Dr - Fxr_c * Fxr_c, (0.18 * Dr) ** 2));
-  const Fyf = tyreForce(alphaF, DfL, 10);
-  const Fyr = tyreForce(alphaR, DrL, 12);
+  const kst = clamp(Math.abs(c.vx) / 3, 0, 1);                          // no cornering force at a standstill: the car cannot turn on the spot
+  const Fyf = tyreForce(alphaF, DfL, 10) * kst;
+  const Fyr = tyreForce(alphaR, DrL, 12) * kst;
   c.slipF = alphaF; c.slipR = alphaR;
 
   // resistances
@@ -534,7 +536,7 @@ function stepCar(c, inp, surfMu, dt) {
   const Mz = s.a * (Fyf * cd + Fxf_c * sd) - s.b * Fyr;
 
   c.ax = Fx / m + c.vy * c.w;
-  c.ay = Fy / m - c.vx * c.w;
+  c.ay = Fy / m - c.vx * c.w - c.vy * 6 * (1 - kst);
   let wdot = Mz / s.Iz;
   wdot -= c.w * 4 * Math.exp(-speed / 6);          // low-speed yaw damping
   if (brake > 0.1 && c.vx > 8) wdot -= c.w * (esp ? 2.4 : 1.2) * brake;   // braking stability (like ESC / trail-braking balance)
@@ -542,6 +544,8 @@ function stepCar(c, inp, surfMu, dt) {
   c.vx += c.ax * dt;
   c.vy += c.ay * dt;
   c.w += wdot * dt;
+  { const kin = c.vx < 0 ? 1 : clamp(1 - c.vx / 2.5, 0, 1);            // crawling / reversing: kinematic steering (stable, correct sense, no turning on the spot)
+    if (kin > 0) { const wT = c.vx * Math.tan(delta) / s.L; c.w += (wT - c.w) * Math.min(1, 14 * dt) * kin; c.vy -= c.vy * Math.min(1, 9 * dt) * kin; } }
   const sp = Math.sin(c.phi), co = Math.cos(c.phi);
   c.phi += c.w * dt;
   // world position: forward = (sin, cos), left = (cos, -sin)
@@ -1604,7 +1608,7 @@ function buildCar(spec, color) {
     g.fillStyle = 'rgba(20,20,20,0.6)'; [0, 85, 170].forEach((y) => { g.fillRect(w * 0.3, y + 6, 3, 3); g.fillRect(w * 0.7, y + 6, 3, 3); });
   });
   const railMat = std({ map: railTex, metalness: 0.7, roughness: 0.45, envMapIntensity: 0.9 });
-  [1, -1].forEach((sg) => ribbon(sg * (WALL_D - 0.15), sg * (WALL_D - 0.15), 0.48, 0.98, 12, railMat, false));
+  if (!OSM_ON) [1, -1].forEach((sg) => ribbon(sg * (WALL_D - 0.15), sg * (WALL_D - 0.15), 0.48, 0.98, 12, railMat, false));
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.95, 0.12), std({ color: srgb(0x5b6168), metalness: 0.6, roughness: 0.5 }), N * 2);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   let n = 0;
@@ -1612,7 +1616,7 @@ function buildCar(spec, color) {
     const d = sg * (WALL_D - 0.05);
     { const X = TRACK.px[i] + TRACK.lx[i] * d, Z = TRACK.pz[i] + TRACK.lz[i] * d; m4.compose(new THREE.Vector3(X, 0.47 + DY[i] + HGT(X, Z), Z), q, one); posts.setMatrixAt(n++, m4); }
   });
-  posts.frustumCulled = false; scene.add(posts);
+  posts.frustumCulled = false; if (!OSM_ON) scene.add(posts);
 
   /* catch fence */
   const fenceTex = canvasTex(128, 128, (g, w, h) => {
@@ -1875,26 +1879,47 @@ if (OSM_ON) (function () {
     g.fillStyle = '#4a5058'; g.fillRect(0, 0, 5, h); g.fillRect(32, 0, 5, h);
     g.fillStyle = '#222'; [12, 30, 48].forEach((y) => { g.fillRect(8, y, 3, 3); g.fillRect(40, y, 3, 3); });
   });
-  {                                                                  // collision grid of every real wall / fence / rail
+  /* barriers lying on the tarmac (pit-lane splits, crossings) are dropped; the polylines are densified so that no piece can hide inside the track */
+  const BAR = [];
+  {
+    const TC = 12, th = new Map();
+    for (let i = 0; i < N; i++) { const key = Math.floor(TRACK.px[i] / TC) * 100003 + Math.floor(TRACK.pz[i] / TC); let l = th.get(key); if (!l) th.set(key, l = []); l.push(i); }
+    const onTrack = (x, z) => {
+      const cx = Math.floor(x / TC), cz = Math.floor(z / TC); let best = 1e9;
+      for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const l = th.get((cx + u) * 100003 + cz + w); if (!l) continue; for (let k = 0; k < l.length; k++) { const i = l[k], d = Math.hypot(x - TRACK.px[i], z - TRACK.pz[i]); if (d < best) best = d; } }
+      return best < HALF + 0.3;
+    };
+    D.bar.forEach((b) => {
+      const p = pts2(b[2]); let cur = [];
+      const flush = () => { if (cur.length >= 2) { const f = []; cur.forEach((q) => f.push(q[0], q[1])); BAR.push([b[0], b[1], f]); } cur = []; };
+      for (let i = 0; i < p.length; i++) {
+        if (i) { const a = p[i - 1], c = p[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k < st; k++) { const q = [a[0] + (c[0] - a[0]) * k / st, a[1] + (c[1] - a[1]) * k / st]; if (onTrack(q[0], q[1])) flush(); else cur.push(q); } }
+        if (onTrack(p[i][0], p[i][1])) flush(); else cur.push(p[i]);
+      }
+      flush();
+    });
+  }
+  {                                                                  // collision grid of every real wall / fence / rail / building / tyre stack
     const CS = 16, grid = new Map(), segs = [];
-    D.bar.forEach((b) => { const p = pts2(b[2]); for (let i = 0; i + 1 < p.length; i++) {
-      const a = p[i], c = p[i + 1], id = segs.length; segs.push([a[0], a[1], c[0], c[1]]);
-      const L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 6));
-      const seen = new Set();
-      for (let k = 0; k <= st; k++) { const x = a[0] + (c[0] - a[0]) * k / st, z = a[1] + (c[1] - a[1]) * k / st;
+    const add = (x0, z0, x1, z1) => {
+      const id = segs.length; segs.push([x0, z0, x1, z1]);
+      const L = Math.hypot(x1 - x0, z1 - z0), st = Math.max(1, Math.ceil(L / 6)), seen = new Set();
+      for (let k = 0; k <= st; k++) { const x = x0 + (x1 - x0) * k / st, z = z0 + (z1 - z0) * k / st;
         for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const key = (Math.floor(x / CS) + u) * 100003 + (Math.floor(z / CS) + w); if (seen.has(key)) continue; seen.add(key); let l = grid.get(key); if (!l) grid.set(key, l = []); l.push(id); } }
-    } });
-    BARRIER = { CS, grid, segs };
+    };
+    BAR.forEach((b) => { const p = pts2(b[2]); for (let i = 0; i + 1 < p.length; i++) add(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]); });
+    D.bld.forEach((b) => { const p = pts2(b[2]); if (p.length < 3) return; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; add(p[i][0], p[i][1], q[0], q[1]); } });
+    BARRIER = { CS, grid, segs, add };
   }
   const wallsG = [], fenceG = [], railG = [], white = [1, 1, 1];
-  D.bar.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 1.5, 1 / 1.5)); else railG.push(stripPoly(p, 0.8, white, 6)); });
+  BAR.forEach((b) => { const p = pts2(b[2]); if (p.length < 2) return; if (b[0] === 'w') wallsG.push(stripPoly(p, b[1] || 1.1, rgb(0xb9bcc0), 4)); else if (b[0] === 'f') fenceG.push(stripPoly(p, b[1] || 2.5, white, 1.5, 1 / 1.5)); else railG.push(stripPoly(p, 0.8, white, 6)); });
   /* advertising banners (invented brands) on concrete walls that face the circuit */
   const banTex = canvasTex(2048, 64, (g, w, h) => {
     const B = [['VELOX', '#d7261e', '#ffffff'], ['NORDA OIL', '#0f4c9c', '#ffd200'], ['AEROLINE', '#ffffff', '#0b3d91'], ['KINETIK', '#111111', '#ff7a00'], ['TERRAFIN', '#1f8a4c', '#ffffff'], ['ORBITA', '#6a1b9a', '#ffffff'], ['STRATO', '#ffd200', '#111111'], ['LUMEN', '#00a3c4', '#ffffff']];
     const cw = w / B.length; B.forEach((b, i) => { g.fillStyle = b[1]; g.fillRect(i * cw, 0, cw, h); g.fillStyle = b[2]; g.font = '900 ' + Math.floor(h * 0.62) + 'px Impact, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b[0], i * cw + cw / 2, h / 2 + 2, cw * 0.9); g.fillStyle = b[2]; g.fillRect(i * cw, 0, 3, h); });
   });
   const banG = [];
-  D.bar.forEach((b) => {
+  BAR.forEach((b) => {
     if (b[0] !== 'w' || (b[1] || 1.1) < 0.9) return; const p = pts2(b[2]); if (p.length < 2) return;
     let len = 0; for (let i = 1; i < p.length; i++) len += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (len < 25) return;
     const m = p[Math.floor(p.length / 2)]; let bi = 0, bd = 1e18; for (let i = 0; i < N; i += 2) { const dd = (TRACK.px[i] - m[0]) ** 2 + (TRACK.pz[i] - m[1]) ** 2; if (dd < bd) { bd = dd; bi = i; } }
@@ -2092,7 +2117,7 @@ if (OSM_ON) (function () {
     [[14.2, 0], [14.9, 0.35]].forEach((r, row) => {
       const p = poseAt(s + r[1], side * r[0]); if (!isFinite(p.x)) return;
       q.setFromAxisAngle(UP, Math.random() * 6.283); mm.compose(new THREE.Vector3(p.x, 0.5 - 0.1 + p.y, p.z), q, one);
-      spots[row ? 0 : pick].push(mm.clone());
+      spots[row ? 0 : pick].push(mm.clone()); if (BARRIER) BARRIER.add(p.x, p.z, p.x, p.z);
     });
   }
   mats.forEach((m, k) => {
@@ -2255,7 +2280,7 @@ function updatePlayer(dt) {
   updateDrivetrain(P, dt);
   // locate & walls
   loc = locate(TRACK, P.x, P.z, P.hint); P.hint = loc.i;
-  const lim = WALL_D - 2.3;
+  const lim = OSM_ON ? 45 : WALL_D - 2.3;
   if (Math.abs(loc.d) > lim) {
     const sg = Math.sign(loc.d), nx = TRACK.lx[loc.i] * sg, nz = TRACK.lz[loc.i] * sg, over = Math.abs(loc.d) - lim;
     P.x -= nx * over; P.z -= nz * over;
