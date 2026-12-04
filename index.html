@@ -1025,20 +1025,49 @@ function noise(g, w, h, amp) {
   for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * amp; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(id, 0, 0);
 }
-const asphaltTex = canvasTex(1024, 1024, (g, w, h) => {
-  g.fillStyle = '#46494d'; g.fillRect(0, 0, w, h); noise(g, w, h, 20);
-  for (let i = 0; i < 14000; i++) { const r = 30 + Math.random() * 90; g.fillStyle = 'rgba(' + r + ',' + r + ',' + r + ',0.22)'; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); }
-  for (let i = 0; i < 70; i++) { const r = 45 + Math.random() * 35; g.fillStyle = 'rgba(' + r + ',' + r + ',' + (r + 3) + ',0.10)'; g.fillRect(Math.random() * w, Math.random() * h, 60 + Math.random() * 260, 40 + Math.random() * 360); }
-  g.strokeStyle = 'rgba(8,8,10,0.45)'; g.lineWidth = 1.2;
-  for (let i = 0; i < 26; i++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 60; y += 14 + Math.random() * 50; g.lineTo(x, y); } g.stroke(); }
-  [[0.27, 0.07], [0.73, 0.07], [0.5, 0.05]].forEach((q) => {                 // soft rubbered lanes
-    const gr = g.createLinearGradient((q[0] - q[1]) * w, 0, (q[0] + q[1]) * w, 0);
-    gr.addColorStop(0, 'rgba(12,12,14,0)'); gr.addColorStop(0.5, 'rgba(12,12,14,0.42)'); gr.addColorStop(1, 'rgba(12,12,14,0)');
-    g.fillStyle = gr; g.fillRect((q[0] - q[1]) * w, 0, q[1] * 2 * w, h);
-  });
-  g.fillStyle = 'rgba(15,15,18,0.28)'; g.fillRect(w * 0.0, 0, w * 0.035, h); g.fillRect(w * 0.965, 0, w * 0.035, h);
-  g.fillStyle = '#dcdcd8'; g.fillRect(w * 0.036, 0, w * 0.008, h); g.fillRect(w * 0.956, 0, w * 0.008, h);
-});
+function wrapDraw(w, h, f) { for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) f(dx * w, dy * h); }   // draw element also shifted by +-tile, so the texture tiles seamlessly
+function wrapStone(w, h, x, y, f) { const m = 4; for (let dx = (x < m ? -1 : 0); dx <= (x > w - m ? 1 : 0); dx++) for (let dy = (y < m ? -1 : 0); dy <= (y > h - m ? 1 : 0); dy++) f(dx * w, dy * h); }
+let _seed = 12345; const rnd = () => { _seed = (_seed * 1664525 + 1013904223) >>> 0; return _seed / 4294967296; };
+function asphaltDraw(g, w, h, bumpOnly) {
+  g.fillStyle = bumpOnly ? '#808080' : '#4a4d51'; g.fillRect(0, 0, w, h);
+  const id0 = g.getImageData(0, 0, w, h), d0 = id0.data;               // fine aggregate grain
+  for (let i = 0; i < d0.length; i += 4) { const n = (rnd() - 0.5) * (bumpOnly ? 90 : 34); d0[i] += n; d0[i + 1] += n; d0[i + 2] += n * 0.97; }
+  g.putImageData(id0, 0, 0);
+  for (let i = 0; i < 26000; i++) {                                       // stones: lit top-left, dark bottom-right
+    const x = rnd() * w, y = rnd() * h, r = 0.8 + rnd() * 1.8, v = rnd();
+    wrapStone(w, h, x, y, (ox, oy) => {
+      g.fillStyle = bumpOnly ? 'rgba(200,200,200,0.55)' : 'rgba(' + (95 + v * 70 | 0) + ',' + (95 + v * 70 | 0) + ',' + (98 + v * 70 | 0) + ',0.5)'; g.beginPath(); g.arc(x + ox, y + oy, r, 0, TAU); g.fill();
+      g.fillStyle = bumpOnly ? 'rgba(40,40,40,0.5)' : 'rgba(10,10,12,0.35)'; g.beginPath(); g.arc(x + ox + r * 0.7, y + oy + r * 0.7, r * 0.8, 0, TAU); g.fill();
+    });
+  }
+  if (!bumpOnly) {
+    for (let i = 0; i < 90; i++) {                                         // large soft tonal patches (repairs, wear)
+      const x = rnd() * w, y = rnd() * h, rw = 40 + rnd() * 200, rh = 40 + rnd() * 300, r = 55 + rnd() * 40, a = 0.05 + rnd() * 0.08;
+      wrapDraw(w, h, (ox, oy) => { g.fillStyle = 'rgba(' + r + ',' + r + ',' + (r + 3) + ',' + a + ')'; g.fillRect(x + ox, y + oy, rw, rh); });
+    }
+    for (let i = 0; i < 16; i++) {                                         // hairline cracks
+      let x = rnd() * w, y = rnd() * h; g.strokeStyle = 'rgba(6,6,8,0.5)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 9; k++) { x += (rnd() - 0.5) * 40; y += 10 + rnd() * 34; g.lineTo(x, y); } g.stroke();
+    }
+    // racing line: three dark rubbered lanes that meander slightly (integer periods => seamless along the track)
+    [[0.27, 0.075, 0.34, 2], [0.73, 0.075, 0.34, 3], [0.5, 0.05, 0.22, 1]].forEach((q) => {
+      for (let y = 0; y < h; y += 2) {
+        const cx = (q[0] + 0.02 * Math.sin(y / h * TAU * q[3] + q[3])) * w, hw = q[1] * w, gr = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
+        gr.addColorStop(0, 'rgba(10,10,12,0)'); gr.addColorStop(0.5, 'rgba(10,10,12,' + q[2] + ')'); gr.addColorStop(1, 'rgba(10,10,12,0)');
+        g.fillStyle = gr; g.fillRect(cx - hw, y, hw * 2, 2);
+      }
+    });
+    for (let i = 0; i < 40; i++) {                                          // short black tyre streaks (braking / lock-ups)
+      const x = (0.2 + rnd() * 0.6) * w, y = rnd() * h, l = 20 + rnd() * 120;
+      g.fillStyle = 'rgba(5,5,6,' + (0.08 + rnd() * 0.14) + ')'; g.fillRect(x, y, 2 + rnd() * 3, l); g.fillRect(x + 9 + rnd() * 4, y, 2 + rnd() * 3, l);
+    }
+    g.fillStyle = 'rgba(14,14,16,0.3)'; g.fillRect(0, 0, w * 0.035, h); g.fillRect(w * 0.965, 0, w * 0.035, h);   // dirty edges
+    g.fillStyle = '#e2e2dc'; g.fillRect(w * 0.036, 0, w * 0.008, h); g.fillRect(w * 0.956, 0, w * 0.008, h);       // edge lines
+    for (let i = 0; i < 140; i++) { const y = rnd() * h, hh = 3 + rnd() * 10, x = rnd() < 0.5 ? w * 0.036 : w * 0.956; g.fillStyle = 'rgba(40,40,42,' + (0.25 + rnd() * 0.3) + ')'; g.fillRect(x - 1, y, w * 0.01, hh); }   // worn paint
+  }
+}
+const asphaltTex = canvasTex(1024, 1024, (g, w, h) => { _seed = 777; asphaltDraw(g, w, h, false); });
+const asphaltBump = canvasTex(1024, 1024, (g, w, h) => { _seed = 778; asphaltDraw(g, w, h, true); });
 const kerbTex = canvasTex(64, 128, (g, w, h) => {
   g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f2f2f2'; g.fillRect(0, h / 2, w, h / 2);
 });
@@ -1086,7 +1115,7 @@ function ribbon(d0, d1, y0, y1, vLen, mat, flat, keep) {
 }
 const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ side: THREE.DoubleSide, metalness: 0, roughness: 0.95, envMapIntensity: 0.3 }, o));
 const KW = KERB_W, GR = 8;
-ribbon(HALF, -HALF, 0, 0, 16, std({ map: asphaltTex, bumpMap: asphaltTex, bumpScale: 0.1, roughness: 0.9, envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), true);
+ribbon(HALF, -HALF, 0, 0, 16, std({ map: asphaltTex, bumpMap: asphaltBump, bumpScale: 0.5, roughness: 0.9, envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), true);
 const kerbMat = std({ map: kerbTex, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 let kerbKeep = null;
 if (OSM_ON) { const near = new Float32Array(N); for (let i = 0; i < N; i++) { let m = 0; for (let k = -8; k <= 8; k++) m = Math.max(m, Math.abs(TRACK.kappa[(i + k + N) % N])); near[i] = m; } kerbKeep = (i) => near[i % N] > 0.0035; }   // real tracks: kerbs only in and around corners
