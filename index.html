@@ -2701,8 +2701,8 @@ POST = (function () {
   const api = { on: false, ok: hasFloat && /^(?!.*[?&]fx=0)/.test(location.search), frames: 0 };
   if (!api.ok) { api.render = (s, c) => renderer.render(s, c); api.resize = () => {}; return api; }
   const T = THREE, size = new T.Vector2();
-  // r128 uses a 16-bit depth buffer for MSAA targets unless an UnsignedInt depth texture is set (then 24 bit): avoids z-fighting
-  const mkRT = (w, h, ms) => { const o = { format: T.RGBAFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: !!ms, stencilBuffer: false }; if (ms) { o.samples = 4; const rt = new T.WebGLMultisampleRenderTarget(w, h, o); rt.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType); return rt; } return new T.WebGLRenderTarget(w, h, o); };
+  // NOTE: do not set depthTexture on this MSAA target: on iPad (r128) every lit object then renders black
+  const mkRT = (w, h, ms) => { const o = { format: T.RGBAFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: !!ms, stencilBuffer: false }; if (ms) { o.samples = 4; return new T.WebGLMultisampleRenderTarget(w, h, o); } return new T.WebGLRenderTarget(w, h, o); };
   let rtMain = null, rtA = null, rtB = null, rtC = null;
   const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quadScene = new T.Scene();
   const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
@@ -3210,6 +3210,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v48</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v49</div>
 </body>
 </html>
