@@ -1134,7 +1134,14 @@ if (!OSM_ON) {                                           // generic gravel strip
   ribbon(-HALF - KW, -HALF - KW - GR, -0.02, -0.02, 12, gravMat, true);
 }
 const wallMat = std({ map: wallTex, roughness: 0.7, envMapIntensity: 0.5 });
-const grassPhoto = imgTex(PHOTO.grass, 3000, 3000);
+function imgTexMirror(url, rx) {                                      // photo tile mirrored 2x2: seamless edges, half the visible repetition
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#4c6a33'; g.fillRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, rx);
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const im = new Image(); im.onload = () => { const w = c.width / 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { g.save(); g.translate(a ? 512 : 0, b ? 512 : 0); g.scale(a ? -1 : 1, b ? -1 : 1); g.drawImage(im, 0, 0, w, w); g.restore(); } t.needsUpdate = true; };
+  im.src = url; return t;
+}
+const grassPhoto = imgTexMirror(PHOTO.grass, 1500);
 const groundMat = std({ color: new THREE.Color(1.0, 0.85, 0.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
 if (!TERR) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
@@ -3086,6 +3093,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v39</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v40</div>
 </body>
 </html>
