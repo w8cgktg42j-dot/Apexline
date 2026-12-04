@@ -1818,6 +1818,49 @@ if (OSM_ON) (function () {
   if (br.length) addMesh(merge(br), std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), false);
 })();
 
+/* ---- tyre barriers on the outside of corners (own geometry/texture, no third-party assets); works for every track ---- */
+(function () {
+  const TW = 128, TH = 256, band = (g, y0, h, c1, c2, strap) => {
+    const gr = g.createLinearGradient(0, y0, 0, y0 + h); gr.addColorStop(0, c1); gr.addColorStop(0.18, c2); gr.addColorStop(0.5, c2); gr.addColorStop(0.82, c2); gr.addColorStop(1, c1);
+    g.fillStyle = gr; g.fillRect(0, y0, TW, h);
+    for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.03 + Math.random() * 0.05) + ')'; g.fillRect(Math.random() * TW, y0 + 3 + Math.random() * (h - 6), 1 + Math.random() * 3, 1); }
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y0 + h - 2, TW, 2); g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(0, y0 + 2, TW, 1);
+    if (strap) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(((strap * 41) % 120), y0, 5, h); }
+  };
+  const tex = (kind) => canvasTex(TW, TH, (g) => {
+    const n = 5, h = TH / n;
+    for (let k = 0; k < n; k++) {
+      let c1 = '#0b0b0c', c2 = '#2a2a2d';
+      if (kind === 1 && k >= 3) { c1 = '#9a9a96'; c2 = '#ecebe6'; }
+      if (kind === 2) { if (k % 2 === 0) { c1 = '#7a1710'; c2 = '#d23a2c'; } else { c1 = '#9a9a96'; c2 = '#ecebe6'; } }
+      band(g, k * h, h, c1, c2, k + 1);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, TW, 1);
+  });
+  const cap = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x1a1a1c), roughness: 1 });
+  const geo = new THREE.CylinderGeometry(0.33, 0.33, 1.0, 14, 1, false);
+  const mats = [0, 1, 2].map((k) => [new THREE.MeshStandardMaterial({ map: tex(k), roughness: 0.92, metalness: 0, envMapIntensity: 0.2 }), cap, cap]);
+  const spots = [[], [], []], q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), mm = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const win = 10, near = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let m = 0, sg = 0; for (let k = -win; k <= win; k++) { const v = TRACK.kappa[(i + k + N) % N]; if (Math.abs(v) > Math.abs(m)) m = v; } near[i] = m; }
+  const step = 0.7;
+  for (let s = 0; s < LEN; s += step) {
+    const i = Math.floor(s / LEN * N); if (i < 40 || i > N - 40) continue;
+    const kk = near[i]; if (Math.abs(kk) < 0.0055) continue;
+    const side = kk > 0 ? -1 : 1, pick = Math.random() < 0.72 ? 0 : (Math.random() < 0.6 ? 1 : 2);
+    [[14.2, 0], [14.9, 0.35]].forEach((r, row) => {
+      const p = poseAt(s + r[1], side * r[0]); if (!isFinite(p.x)) return;
+      q.setFromAxisAngle(UP, Math.random() * 6.283); mm.compose(new THREE.Vector3(p.x, 0.5 - 0.1, p.z), q, one);
+      spots[row ? 0 : pick].push(mm.clone());
+    });
+  }
+  mats.forEach((m, k) => {
+    if (!spots[k].length) return;
+    const im = new THREE.InstancedMesh(geo, m, spots[k].length); spots[k].forEach((mx, i) => im.setMatrixAt(i, mx));
+    im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; scene.add(im);
+  });
+})();
+
 /* ===== Part 3: race state, AI, player update ===== */
 const DIFF = [0.88, 0.95, 1.02], DIFF_NAMES = ['Leicht', 'Mittel', 'Schwer'];
 const AI_NAMES = ['R. Alden', 'M. Okoye', 'S. Lindqvist', 'T. Varga', 'J. Moreau'];
