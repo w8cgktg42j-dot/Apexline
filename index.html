@@ -955,7 +955,7 @@ window.addEventListener('resize', resize); resize();
 /* ---- sky (also used as environment map for reflections) ---- */
 const HOR = [0.80, 0.84, 0.89];
 scene.fog = new THREE.Fog(new THREE.Color(HOR[0], HOR[1], HOR[2]).convertSRGBToLinear(), 90, 2200);
-const SUN = new THREE.Vector3(-0.62, 0.36, 0.55).normalize();
+const SUN = new THREE.Vector3(-0.5, 0.6, 0.45).normalize();
 const skyU = {
   uTop: { value: new THREE.Vector3(0.34, 0.50, 0.74) }, uHor: { value: new THREE.Vector3(HOR[0], HOR[1], HOR[2]) },
   uGround: { value: new THREE.Vector3(0.42, 0.50, 0.42) }, uSun: { value: SUN.clone() }, uTime: { value: 0 }
@@ -972,7 +972,7 @@ const skyMat = () => new THREE.ShaderMaterial({
     vec3 d=normalize(vD); float h=d.y; vec3 col;
     if(h>0.0) col=mix(uHor,uTop,pow(clamp(h,0.0,1.0),0.45)); else col=mix(uHor,uGround,clamp(-h*4.0,0.0,1.0));
     float s=max(dot(d,normalize(uSun)),0.0);
-    col+=vec3(1.0,0.85,0.6)*(pow(s,8.0)*0.25+pow(s,400.0)*2.0);
+    col+=vec3(1.0,0.85,0.6)*(pow(s,8.0)*0.18+pow(s,1500.0)*1.6);
     vec2 uv=d.xz/(d.y+0.12)*0.9+vec2(uTime*0.01,0.0);
     float c=smoothstep(0.52,0.85,fbm(uv))*smoothstep(0.02,0.25,h);
     col=mix(col,mix(vec3(0.72,0.78,0.88),vec3(1.0),c),c*0.9);
@@ -988,7 +988,7 @@ try {
   pm.dispose();
 } catch (e) { /* reflections optional */ }
 
-const hemi = new THREE.HemisphereLight(srgb(0xd4dff0), srgb(0x56603f), 0.85); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x7d8a5a), 1.15); scene.add(hemi);
 const sun = new THREE.DirectionalLight(srgb(0xffe2b8), 2.6);
 sun.castShadow = true;
 const shSize = SET.quality === 'high' ? 2048 : 1024;
@@ -1801,6 +1801,7 @@ function buildCar(spec, color) {
 if (OSM_ON) (function () {
   const D = OSM_DATA, rnd = Math.random;
   const pts2 = (f) => { const o = []; for (let i = 0; i < f.length; i += 2) o.push([f[i], f[i + 1]]); return o; };
+  const TERR_ON = typeof TERR !== 'undefined' && !!TERR;
   const merge = (list) => {                                     // list of {pos,uv,col,idx} -> BufferGeometry
     let np = 0; list.forEach((g) => { np += g.pos.length; });
     const pos = new Float32Array(np), uv = new Float32Array(np / 3 * 2), col = new Float32Array(np), idx = [];
@@ -1810,12 +1811,21 @@ if (OSM_ON) (function () {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals(); return geo;
   };
-  const flatPoly = (p, y, c) => {                                // horizontal polygon
+  const flatPoly = (p, y, c, coarse) => {                                // horizontal polygon, tessellated so it follows the terrain
     const v = p.map((q) => new THREE.Vector2(q[0], q[1])), t = THREE.ShapeUtils.triangulateShape(v, []);
     if (!t.length) return null;
-    const pos = [], uv = [], col = [], idx = [];
-    v.forEach((q) => { pos.push(q.x, y + HGT(q.x, q.y), q.y); uv.push(q.x / 6, q.y / 6); col.push(c[0], c[1], c[2]); });
-    t.forEach((f) => idx.push(f[0], f[2], f[1]));
+    const pos = [], uv = [], col = [], idx = [], MAXE = TERR_ON && !coarse ? 10 : 1e9;
+    const emit = (a, b, d, depth) => {
+      const ab = Math.hypot(a[0] - b[0], a[1] - b[1]), bd = Math.hypot(b[0] - d[0], b[1] - d[1]), da = Math.hypot(d[0] - a[0], d[1] - a[1]), m = Math.max(ab, bd, da);
+      if (m > MAXE && depth < 7) {
+        if (m === ab) { const e = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; emit(a, e, d, depth + 1); emit(e, b, d, depth + 1); }
+        else if (m === bd) { const e = [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2]; emit(b, e, a, depth + 1); emit(e, d, a, depth + 1); }
+        else { const e = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; emit(d, e, b, depth + 1); emit(e, a, b, depth + 1); }
+        return;
+      }
+      const k = pos.length / 3; [a, b, d].forEach((q) => { pos.push(q[0], y + HGT(q[0], q[1]), q[1]); uv.push(q[0] / 6, q[1] / 6); col.push(c[0], c[1], c[2]); }); idx.push(k, k + 2, k + 1);
+    };
+    t.forEach((f) => emit([v[f[0]].x, v[f[0]].y], [v[f[1]].x, v[f[1]].y], [v[f[2]].x, v[f[2]].y], 0));
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
   };
   const ribbonPoly = (p, w, y, c) => {                           // road of constant width along a polyline
@@ -1965,11 +1975,11 @@ if (OSM_ON) (function () {
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4;
     }
     bw.push({ pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx });
-    const roof = flatPoly(p, 0.02, house ? roofR : roofC); if (roof) for (let q = 1; q < roof.pos.length; q += 3) roof.pos[q] = hTop + 0.02; if (roof) br.push(roof);
+    const roof = flatPoly(p, 0.02, house ? roofR : roofC, true); if (roof) for (let q = 1; q < roof.pos.length; q += 3) roof.pos[q] = hTop + 0.02; if (roof) br.push(roof);
   });
   function polyArea(p) { let s = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; s += p[i][0] * q[1] - q[0] * p[i][1]; } return s / 2; }
   D.roof.forEach((b) => {                                           // canopies: flat roof above the seats, on posts
-    const p = pts2(b[1]), g = flatPoly(p, 0, rgb(0xcfd3d8)); if (!g) return;
+    const p = pts2(b[1]), g = flatPoly(p, 0, rgb(0xcfd3d8), true); if (!g) return;
     const hb = Math.min.apply(null, p.map((q) => HGT(q[0], q[1]))), hr = hb + 9.5; for (let q = 1; q < g.pos.length; q += 3) g.pos[q] = hr; br.push(g);
     for (let i = 0; i < p.length; i += Math.max(1, Math.floor(p.length / 8))) { const q = p[i], pc = rgb(0x8a8f94); bw.push(stripPoly([[q[0] - 0.3, q[1]], [q[0] + 0.3, q[1]]], hr - HGT(q[0], q[1]), pc, 4)); bw.push(stripPoly([[q[0], q[1] - 0.3], [q[0], q[1] + 0.3]], hr - HGT(q[0], q[1]), pc, 4)); }
   });
