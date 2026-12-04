@@ -990,6 +990,15 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 try {
   const envScene = new THREE.Scene();
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), skyMat()));
+  { /* a little world in the reflection: ground, dark tree line, light buildings and a hot sun, so paint and glass have something to mirror */
+    const bm = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+    const gr = new THREE.Mesh(new THREE.CircleGeometry(48, 32), bm(new THREE.Color(0.10, 0.13, 0.08))); gr.rotation.x = -Math.PI / 2; gr.position.y = -2.2; envScene.add(gr);
+    const rg = new THREE.Mesh(new THREE.RingGeometry(3, 11, 32), bm(new THREE.Color(0.07, 0.07, 0.08))); rg.rotation.x = -Math.PI / 2; rg.position.y = -2.1; envScene.add(rg);
+    for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2 + Math.sin(i * 12.9) * 0.05, r = 30 + (i % 3) * 3, h = 4 + (Math.sin(i * 7.7) * 0.5 + 0.5) * 7;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(5.2, h, 4), bm(new THREE.Color(0.035 + (i % 4) * 0.01, 0.07 + (i % 5) * 0.012, 0.03))); b.position.set(Math.cos(a) * r, -2.2 + h / 2, Math.sin(a) * r); b.rotation.y = -a; envScene.add(b); }
+    [[0.9, 2.1, 6, 2.6], [3.6, 2.4, 9, 2.2], [5.4, 2.0, 5, 2.8]].forEach((q) => { const a = q[0], r = 36, b = new THREE.Mesh(new THREE.BoxGeometry(q[2], q[3], 2), bm(new THREE.Color(0.62, 0.64, 0.66))); b.position.set(Math.cos(a) * r, -2.2 + q[3] / 2, Math.sin(a) * r); b.rotation.y = -a; envScene.add(b); });
+    const sunB = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 8), bm(new THREE.Color(14, 11, 7.5))); sunB.position.copy(SUN).multiplyScalar(40); envScene.add(sunB);
+  }
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(envScene, 0, 0.1, 200).texture;
   pm.dispose();
@@ -1420,7 +1429,7 @@ const darkMat = new THREE.MeshStandardMaterial({ color: srgb(0x0d0f12), roughnes
 const linerMat = new THREE.MeshStandardMaterial({ color: srgb(0x23262b), roughness: 0.9, side: THREE.BackSide });
 const lipMat = new THREE.MeshStandardMaterial({ color: srgb(0x15171b), roughness: 0.6, metalness: 0.2 });
 const steelMat = new THREE.MeshStandardMaterial({ color: srgb(0x9aa0a8), roughness: 0.28, metalness: 0.95 });
-const glassMat = new THREE.MeshStandardMaterial({ color: srgb(0x2c4258), metalness: 0.25, roughness: 0.1, envMapIntensity: 1.6, emissive: srgb(0x0a1420), emissiveIntensity: 1, transparent: true, opacity: 0.62 });
+const glassMat = new THREE.MeshStandardMaterial({ color: srgb(0x35506a), metalness: 0.25, roughness: 0.2, envMapIntensity: 1.5, emissive: srgb(0x101c2a), emissiveIntensity: 1, transparent: true, opacity: 0.5 });
 const seatMat = new THREE.MeshStandardMaterial({ color: srgb(0x1b1d22), roughness: 0.85 });
 const lensMat = new THREE.MeshStandardMaterial({ color: srgb(0x9fb0c4), roughness: 0.08, metalness: 0.3, emissive: srgb(0x88a4d0), emissiveIntensity: 0.18 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: srgb(0xcfd4da), roughness: 0.15, metalness: 1 });
@@ -3097,6 +3106,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v41</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v42</div>
 </body>
 </html>
