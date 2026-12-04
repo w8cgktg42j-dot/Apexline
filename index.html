@@ -1138,7 +1138,11 @@ function imgTexMirror(url, rx) {                                      // photo t
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#4c6a33'; g.fillRect(0, 0, 512, 512);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, rx);
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const im = new Image(); im.onload = () => { const w = c.width / 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { g.save(); g.translate(a ? 512 : 0, b ? 512 : 0); g.scale(a ? -1 : 1, b ? -1 : 1); g.drawImage(im, 0, 0, w, w); g.restore(); } t.needsUpdate = true; };
+  const im = new Image(); im.onload = () => { const w = c.width / 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { g.save(); g.translate(a ? 512 : 0, b ? 512 : 0); g.scale(a ? -1 : 1, b ? -1 : 1); g.drawImage(im, 0, 0, w, w); g.restore(); }
+    g.globalAlpha = 0.55; g.fillStyle = '#4f6e36'; g.fillRect(0, 0, 512, 512); g.globalAlpha = 1;          // lower the photo contrast: kills the moire at grazing angles
+    for (let i = 0; i < 46; i++) { const x = Math.random() * 512, y = Math.random() * 512, r = 40 + Math.random() * 110, v = Math.random() < 0.5 ? '255,255,200' : '20,40,10', a = 0.05 + Math.random() * 0.07;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const gr = g.createRadialGradient(x + dx * 512, y + dy * 512, 0, x + dx * 512, y + dy * 512, r); gr.addColorStop(0, 'rgba(' + v + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + v + ',0)'); g.fillStyle = gr; g.fillRect(x + dx * 512 - r, y + dy * 512 - r, 2 * r, 2 * r); } }
+    t.needsUpdate = true; };
   im.src = url; return t;
 }
 const grassPhoto = imgTexMirror(PHOTO.grass, 1500);
@@ -3093,6 +3097,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v40</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v41</div>
 </body>
 </html>
