@@ -1144,7 +1144,7 @@ sun.castShadow = true;
 const shSize = SET.quality === 'high' ? 2560 : 1024;
 sun.shadow.mapSize.set(shSize, shSize);
 Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 400 });
-sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.16;
 scene.add(sun); scene.add(sun.target);
 const fill = new THREE.DirectionalLight(srgb(0xdce8ff), 0.55); fill.position.set(0.5, 0.35, -0.8); scene.add(fill);
 
@@ -1306,7 +1306,7 @@ if (!TERR) {
   const hsh = (i, j) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vnz = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - u) + hsh(i + 1, j) * u) * (1 - v) + (hsh(i, j + 1) * (1 - u) + hsh(i + 1, j + 1) * u) * v; };
   zs.forEach((z, j) => xs.forEach((x, i) => {
-    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); { const n1 = 0.55 * vnz(x / 150, z / 150) + 0.45 * vnz(x / 47 + 9, z / 47 + 4), n2 = vnz(x / 210 + 31, z / 210 + 7), v = 0.86 + 0.30 * n1; gcol.set([v * (1 + 0.07 * (n2 - 0.5)), v, v * (1 - 0.09 * (n2 - 0.5))], k * 3); } uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
+    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); { const n1 = 0.6 * vnz(x / 170, z / 170) + 0.4 * vnz(x / 95 + 9, z / 95 + 4), n2 = vnz(x / 210 + 31, z / 210 + 7), v = 0.86 + 0.30 * n1; gcol.set([v * (1 + 0.07 * (n2 - 0.5)), v, v * (1 - 0.09 * (n2 - 0.5))], k * 3); } uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
     if (i < xs.length - 1 && j < zs.length - 1) { const a = k, b = k + 1, c = k + xs.length, d = c + 1; idx.push(a, c, b, b, c, d); }
   }));
   COARSE_Y = (x, z) => {
@@ -2190,7 +2190,9 @@ if (OSM_ON) (function () {
   });
   if (banG.length) addMesh(merge(banG), std({ map: banTex, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   if (wallsG.length) addMesh(merge(wallsG), std({ vertexColors: true, color: srgb(0xffffff), roughness: 0.9, side: THREE.DoubleSide }), true);
-  if (fenceG.length) addMesh(merge(fenceG), std({ map: fenceTex, vertexColors: true, alphaTest: 0.05, alphaToCoverage: true, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }));
+  if (fenceG.length) { const fm = std({ map: fenceTex, vertexColors: true, alphaTest: 0.05, alphaToCoverage: true, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide });
+    fm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= 0.7 * (1.0 - smoothstep(10.0, 50.0, length(vViewPosition)));'); };   // the mesh moirés at a distance: fade it out
+    addMesh(merge(fenceG), fm); }
   if (railG.length) addMesh(merge(railG), std({ map: railTex, vertexColors: true, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }));
 
   /* buildings: extruded footprints with a window texture on the walls */
@@ -3386,6 +3388,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v61</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v62</div>
 </body>
 </html>
