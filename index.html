@@ -773,7 +773,7 @@ function parseGLB(ab, raw) {                                      // raw: keep t
     if (i === undefined) return new THREE.MeshStandardMaterial({ color: 0x888888 });
     if (matCache[i]) return matCache[i];
     const m = J.materials[i], p = m.pbrMetallicRoughness || {}, bc = p.baseColorFactor || [1, 1, 1, 1];
-    const o = { color: new THREE.Color().setRGB(bc[0], bc[1], bc[2]).convertSRGBToLinear(), metalness: p.metallicFactor === undefined ? 1 : p.metallicFactor, roughness: p.roughnessFactor === undefined ? 1 : p.roughnessFactor, side: THREE.DoubleSide };
+    const o = { color: new THREE.Color().setRGB(bc[0], bc[1], bc[2]), metalness: p.metallicFactor === undefined ? 1 : p.metallicFactor, roughness: p.roughnessFactor === undefined ? 1 : p.roughnessFactor, side: THREE.DoubleSide };
     if (p.baseColorTexture) o.map = tex(p.baseColorTexture, true);
     if (m.normalTexture) o.normalMap = tex(m.normalTexture, false);
     if (m.emissiveTexture) {
@@ -3391,6 +3391,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v63</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v64</div>
 </body>
 </html>
