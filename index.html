@@ -792,6 +792,9 @@ function parseGLB(ab, raw) {                                      // raw: keep t
     // light, fully metallic body paint reflects the (dark) environment and renders black: let the paint colour show
     { const c = ms.color, luma = (c.r + c.g + c.b) / 3;
       if (!raw && !ms.transparent && ms.metalness > 0.6 && luma > 0.3 && !/tyre|wheel|rim|chrom|disc|caliper|exhaust|brake|mirror|glass|light/i.test(ms.name)) { ms.metalness = 0.4; ms.envMapIntensity = 1.1; } }
+    // near-black body paint (matte-black wraps, black liveries) reads as a flat hole: lift it a little and let it reflect the sky so the shape shows
+    if (!raw && !ms.transparent && !ms.map && /paint|coloured|chassis|body|default/i.test(ms.name) && (ms.color.r + ms.color.g + ms.color.b) / 3 < 0.03) {
+      ms.color.setRGB(Math.max(ms.color.r, 0.02), Math.max(ms.color.g, 0.02), Math.max(ms.color.b, 0.02)); ms.envMapIntensity = 1.9; ms.roughness = Math.min(ms.roughness, 0.34); ms.metalness = Math.max(ms.metalness, 0.5); }
     return (matCache[i] = ms);
   }
   const geoCache = {};
@@ -2523,13 +2526,13 @@ function placeCar(root, x, z, phi, s) {
   if (!TERR) { root.position.set(x, 0, z); root.rotation.order = 'YXZ'; root.rotation.set(0, phi, 0); return; }
   const sp = Math.sin(phi), co = Math.cos(phi), L = 1.4, W = 0.8;
   const dy0 = dyAt(s), hf = HGT(x + sp * L, z + co * L) + dyAt(s + L), hr = HGT(x - sp * L, z - co * L) + dyAt(s - L), hl = HGT(x + co * W, z - sp * W) + dy0, hq = HGT(x - co * W, z + sp * W) + dy0;
-  root.position.set(x, (hf + hr + hl + hq) / 4 - 0.02, z); root.rotation.order = 'YXZ'; root.rotation.set(-Math.atan2(hf - hr, 2 * L), phi, Math.atan2(hl - hq, 2 * W));
+  root.position.set(x, (hf + hr + hl + hq) / 4 - 0.008, z); root.rotation.order = 'YXZ'; root.rotation.set(-Math.atan2(hf - hr, 2 * L), phi, Math.atan2(hl - hq, 2 * W));
 }
 function placeMesh(r) {
   const m = r.mesh;
   if (r.isPlayer) {
     placeCar(m.root, P.x, P.z, P.phi, PS);
-    const roll = Math.max(-0.06, Math.min(0.06, P.vx * P.w * 0.0035)), pitch = -Math.max(-0.045, Math.min(0.045, P.ax * 0.0025));
+    const roll = Math.max(-0.03, Math.min(0.03, P.vx * P.w * 0.0035)), pitch = -Math.max(-0.022, Math.min(0.022, P.ax * 0.0025));
     m.body.rotation.z += (roll - m.body.rotation.z) * 0.15; m.body.rotation.x += (pitch - m.body.rotation.x) * 0.15;
     m.wheels.forEach((w) => { w.spin.rotation.x += P.vx * 0.016 / (w.r || 0.34); if (w.front) w.pivot.rotation.y = P.delta; });
     m.tail.emissiveIntensity = P.brakeLight ? 3.5 : 0.5; m.glow.material.opacity = P.brakeLight ? 0.5 : 0;
@@ -3391,6 +3394,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v67</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v68</div>
 </body>
 </html>
