@@ -1014,9 +1014,9 @@ try {
 const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x6a7550), 0.98); scene.add(hemi);
 const sun = new THREE.DirectionalLight(srgb(0xffe2b8), 2.6);
 sun.castShadow = true;
-const shSize = SET.quality === 'high' ? 2048 : 1024;
+const shSize = SET.quality === 'high' ? 2560 : 1024;
 sun.shadow.mapSize.set(shSize, shSize);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
+Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 400 });
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
 scene.add(sun); scene.add(sun.target);
 const fill = new THREE.DirectionalLight(srgb(0xdce8ff), 0.55); fill.position.set(0.5, 0.35, -0.8); scene.add(fill);
@@ -1065,10 +1065,10 @@ function asphaltDraw(g, w, h, bumpOnly) {
       let x = rnd() * w, y = rnd() * h; g.strokeStyle = 'rgba(6,6,8,0.5)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(x, y);
       for (let k = 0; k < 9; k++) { x += (rnd() - 0.5) * 40; y += 10 + rnd() * 34; g.lineTo(x, y); } g.stroke();
     }
-    // racing line: three dark rubbered lanes that meander slightly (integer periods => seamless along the track)
+    // racing line: three dark rubbered lanes, nearly straight (one slow drift per tile => seamless along the track)
     [[0.27, 0.075, 0.34, 2], [0.73, 0.075, 0.34, 3], [0.5, 0.05, 0.22, 1]].forEach((q) => {
       for (let y = 0; y < h; y += 2) {
-        const cx = (q[0] + 0.02 * Math.sin(y / h * TAU * q[3] + q[3])) * w, hw = q[1] * w, gr = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
+        const cx = (q[0] + 0.007 * Math.sin(y / h * TAU + q[3])) * w, hw = q[1] * w, gr = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
         gr.addColorStop(0, 'rgba(10,10,12,0)'); gr.addColorStop(0.5, 'rgba(10,10,12,' + q[2] + ')'); gr.addColorStop(1, 'rgba(10,10,12,0)');
         g.fillStyle = gr; g.fillRect(cx - hw, y, hw * 2, 2);
       }
@@ -1172,8 +1172,11 @@ if (!TERR) {
   const cs = Math.max(TERR.dx * 2, 16), W = (TERR.nx - 1) * TERR.dx, Hh = (TERR.nz - 1) * TERR.dx, FAR = 6000;
   const axis = (o, len) => { const a = [o - FAR]; for (let v = 0; v < len - 1; v += cs) a.push(o + v); a.push(o + len, o + len + FAR); return a; };
   const xs = axis(TERR.x0, W), zs = axis(TERR.z0, Hh), pos = new Float32Array(xs.length * zs.length * 3), uv = new Float32Array(xs.length * zs.length * 2), nor = new Float32Array(xs.length * zs.length * 3), idx = [], t3 = [0, 1, 0];
+  const gcol = new Float32Array(xs.length * zs.length * 3);        // large-scale tint variation: breaks up the repeating grass tile that showed as a lattice in the distance
+  const hsh = (i, j) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const vnz = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - u) + hsh(i + 1, j) * u) * (1 - v) + (hsh(i, j + 1) * (1 - u) + hsh(i + 1, j + 1) * u) * v; };
   zs.forEach((z, j) => xs.forEach((x, i) => {
-    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
+    const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); { const n1 = 0.55 * vnz(x / 150, z / 150) + 0.45 * vnz(x / 47 + 9, z / 47 + 4), n2 = vnz(x / 210 + 31, z / 210 + 7), v = 0.86 + 0.30 * n1; gcol.set([v * (1 + 0.07 * (n2 - 0.5)), v, v * (1 - 0.09 * (n2 - 0.5))], k * 3); } uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
     if (i < xs.length - 1 && j < zs.length - 1) { const a = k, b = k + 1, c = k + xs.length, d = c + 1; idx.push(a, c, b, b, c, d); }
   }));
   COARSE_Y = (x, z) => {
@@ -1182,15 +1185,15 @@ if (!TERR) {
     const Y = (ii, jj) => pos[(jj * xs.length + ii) * 3 + 1], ya = Y(i, j), yb = Y(i + 1, j), yc = Y(i, j + 1), yd = Y(i + 1, j + 1);
     return u + v <= 1 ? ya + u * (yb - ya) + v * (yc - ya) : yd + (1 - v) * (yb - yd) + (1 - u) * (yc - yd);
   };
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(gcol, 3)); g.setIndex(idx); groundMat.vertexColors = true;
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
-  const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(2.5, 1.65, 1.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(1.05, 0.9, 1.0), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   [1, -1].forEach((sg) => {
     const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vcol = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
     for (let i = 0; i <= N; i++) { const k = i % N; for (let r = 0; r <= rows; r++) {
       const t = r / rows, d = sg * (e0 + t * VG), x = TRACK.px[k] + TRACK.lx[k] * d, z = TRACK.pz[k] + TRACK.lz[k] * d, o = i * (rows + 1) + r;
       vp.set([x, HGT(x, z) - 0.04 - 0.86 * t * t, z], o * 3); { const band = Math.floor(i * TRACK.ds / 18) % 2, sh = (band ? 0.93 : 1.04) * (1 - 0.12 * t); vcol.set([sh, sh, sh], o * 3); } vu.set([x / 9000, z / 9000], o * 2); HNRM(x, z, t3); vn.set(t3, o * 3);
-      if (i < N && r < rows) { const a = o, b = o + 1, c = o + rows + 1, dd = c + 1; if (sg > 0) vi.push(a, b, c, b, dd, c); else vi.push(a, c, b, b, c, dd); }
+      if (i < N && r < rows) { const a = o, b = o + 1, c = o + rows + 1, dd = c + 1; if (sg > 0) vi.push(a, c, b, b, c, dd); else vi.push(a, b, c, b, dd, c); }
     } }
     const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setAttribute('color', new THREE.BufferAttribute(vcol, 3)); vg.setAttribute('uv', new THREE.BufferAttribute(vu, 2)); vg.setAttribute('normal', new THREE.BufferAttribute(vn, 3)); vg.setIndex(vi);
     const vmesh = new THREE.Mesh(vg, vm); vmesh.receiveShadow = true; vmesh.frustumCulled = false; scene.add(vmesh);
@@ -1983,7 +1986,7 @@ if (OSM_ON) (function () {
   }
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
-  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0xaeafb4), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
+  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xb9a67b) : a[0] === 'w' ? rgb(0x57859c) : rgb(0xaeafb4), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
   const roadPieces = (f, w) => {                                    // a road is cut where it would run over the track (crossings, junctions), so it can never be drawn on the asphalt
     const p = pts2(f), out = []; let cur = [];
     const flush = () => { if (cur.length >= 2) { const o = []; cur.forEach((q) => o.push(q[0], q[1])); out.push(o); } cur = []; };
@@ -2015,7 +2018,7 @@ if (OSM_ON) (function () {
   if (roadsD.length) addMesh(merge(roadsD), flatMat(0xffffff, -4));
 
   /* barriers: concrete walls, catch fences, guard rails */
-  const fenceTex = canvasTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,205,210,1)'; g.lineWidth = 2.4; for (let k = -h; k < w + h; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k + h, 0); g.lineTo(k, h); g.stroke(); } });
+  const fenceTex = canvasTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,205,210,1)'; g.lineWidth = 1.6; for (let k = -h; k < w + h; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k + h, 0); g.lineTo(k, h); g.stroke(); } });
   const railTex = canvasTex(64, 64, (g, w, h) => {      // W-beam: hard-edged ridges + posts, no rounded gradient
     g.fillStyle = '#9aa1a8'; g.fillRect(0, 0, w, h);
     [[0.06, 0.2, '#c9cfd4'], [0.32, 0.14, '#6f767d'], [0.46, 0.2, '#c4cacf'], [0.66, 0.14, '#6f767d'], [0.8, 0.14, '#b5bbc1']].forEach((b) => { g.fillStyle = b[2]; g.fillRect(0, b[0] * h, w, b[1] * h); });
@@ -2260,6 +2263,7 @@ function ensureProg() {
   SET.paint = SET.paint || {}; SET.paintOwn = SET.paintOwn || {}; SET.ach = SET.ach || {};
   SET.stats = SET.stats || { races: 0, wins: 0, podiums: 0 };
   if (!SET.owned) SET.owned = {};
+  if (SET.unlockAll !== 1) { SET.unlockAll = 1; SET.career = false; saveSet(); }          // testing phase: every car is free (Settings > cars can switch buying back on)
   if (SET.ownedV !== 2 && typeof CAR_SPECS !== 'undefined' && CAR_SPECS[SET.car]) {   // one-off: the car in use is never locked; a new player starts in a free-class car
     SET.ownedV = 2;
     if (!SET.owned[carKey(SET.car)]) {
@@ -2764,7 +2768,7 @@ POST = (function () {
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec3 c = texture2D(t, vUv).rgb + texture2D(bloom, vUv).rgb * bk;
-      c *= exposure * 0.84;
+      c *= exposure * 0.76;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(c, c * vec3(0.96, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.5, l));      // cool shadows
       c = mix(c, c * vec3(1.05, 1.0, 0.93), smoothstep(0.5, 2.2, l));            // warm highlights
@@ -2975,8 +2979,9 @@ function frame(now) {
   }
   const tc = P;
   const gy = HGT(tc.x, tc.z);
-  sun.position.set(Math.round(tc.x) + SUN.x * 150, gy + SUN.y * 150, Math.round(tc.z) + SUN.z * 150);
-  sun.target.position.set(Math.round(tc.x), gy, Math.round(tc.z)); sun.target.updateMatrixWorld();
+  const sx = Math.round(tc.x + Math.sin(tc.phi) * 24), sz = Math.round(tc.z + Math.cos(tc.phi) * 24);          // shadow window leans forward: rivals are mostly ahead
+  sun.position.set(sx + SUN.x * 150, gy + SUN.y * 150, sz + SUN.z * 150);
+  sun.target.position.set(sx, gy, sz); sun.target.updateMatrixWorld();
   updateCamera(dt); updateTags(); updateAudio();
   POST.render(scene, camera);
   // adaptive resolution
@@ -3244,6 +3249,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v56</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v57</div>
 </body>
 </html>
