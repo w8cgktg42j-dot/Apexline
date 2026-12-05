@@ -1184,7 +1184,7 @@ if (!TERR) {
   };
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
-  const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(1.8, 1.15, 1.4), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(2.5, 1.65, 1.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   [1, -1].forEach((sg) => {
     const rows = 6, vp = new Float32Array((N + 1) * (rows + 1) * 3), vcol = new Float32Array((N + 1) * (rows + 1) * 3), vu = new Float32Array((N + 1) * (rows + 1) * 2), vn = new Float32Array((N + 1) * (rows + 1) * 3), vi = [], e0 = OSM_ON ? HALF - 0.4 : HALF + KERB_W + GR - 0.5;
     for (let i = 0; i <= N; i++) { const k = i % N; for (let r = 0; r <= rows; r++) {
@@ -1913,7 +1913,8 @@ if (OSM_ON) (function () {
     const pos = [], uv = [], col = [], idx = [], MAXE = skipOn ? 4 : (TERR_ON && !coarse ? 10 : 1e9);
     const emit = (a, b, d, depth) => {
       const ab = Math.hypot(a[0] - b[0], a[1] - b[1]), bd = Math.hypot(b[0] - d[0], b[1] - d[1]), da = Math.hypot(d[0] - a[0], d[1] - a[1]), m = Math.max(ab, bd, da);
-      if (m > MAXE && depth < 7) {
+      const nearM = skipOn && m > 1.2 && depth < 10 && nearTrack((a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, KERB_W + 0.8 + m);   // fine triangles along the track, so the cut-off edge is clean, not saw-toothed
+      if ((m > MAXE && depth < 7) || nearM) {
         if (m === ab) { const e = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; emit(a, e, d, depth + 1); emit(e, b, d, depth + 1); }
         else if (m === bd) { const e = [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2]; emit(b, e, a, depth + 1); emit(e, d, a, depth + 1); }
         else { const e = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; emit(d, e, b, depth + 1); emit(e, a, b, depth + 1); }
@@ -1933,7 +1934,7 @@ if (OSM_ON) (function () {
       let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       if (i) acc += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
       pos.push(p[i][0] + dz * w / 2, y + HGT(p[i][0] + dz * w / 2, p[i][1] - dx * w / 2), p[i][1] - dx * w / 2, p[i][0] - dz * w / 2, y + HGT(p[i][0] - dz * w / 2, p[i][1] + dx * w / 2), p[i][1] + dx * w / 2);
-      uv.push(0, acc / 6, 1, acc / 6); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
+      uv.push((p[i][0] + dz * w / 2) / 6, (p[i][1] - dx * w / 2) / 6, (p[i][0] - dz * w / 2) / 6, (p[i][1] + dx * w / 2) / 6); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
       if (i < n - 1) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     }
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
@@ -1941,9 +1942,11 @@ if (OSM_ON) (function () {
   let sinkAt = null;                                               // barriers follow the sunken verge/ground so every rail stands equally high above the surface it really sits on
   const stripPoly = (p, h, c, lenPer, vs, sk) => {                       // vertical wall / fence / rail along a polyline
     const pos = [], uv = [], col = [], idx = []; let acc = 0;
+    const raw = p.map((q) => HGT(q[0], q[1]) - (sk && sinkAt ? sinkAt(q[0], q[1]) : 0)); let base = raw;
+    if (sk && sinkAt && p.length > 4) base = raw.map((v, i) => { let t = 0, n = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < p.length) { t += raw[j]; n++; } } return Math.max(v - 0.25, Math.min(v + 0.25, t / n)); });   // no steps along the line where the two ground models meet
     for (let i = 0; i < p.length; i++) {
       if (i) acc += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-      { const hb = HGT(p[i][0], p[i][1]) - (sk && sinkAt ? sinkAt(p[i][0], p[i][1]) : 0); pos.push(p[i][0], hb, p[i][1], p[i][0], hb + h, p[i][1]); } uv.push(acc / lenPer, 0, acc / lenPer, vs ? h * vs : 1); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
+      { const hb = base[i]; pos.push(p[i][0], hb, p[i][1], p[i][0], hb + h, p[i][1]); } uv.push(acc / lenPer, 0, acc / lenPer, vs ? h * vs : 1); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
       if (i < p.length - 1) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     }
     return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx };
@@ -1980,8 +1983,17 @@ if (OSM_ON) (function () {
   }
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
-  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0x3d4046), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
-  D.road.forEach((r) => { const g = ribbonPoly(pts2(r[2]), r[1], r[0] === 'a' ? -0.012 : r[0] === 'm' ? -0.016 : -0.02, r[0] === 'd' ? rgb(0x7a6a50) : r[0] === 'm' ? rgb(0x4a4d52) : rgb(0x3d4046)); if (g) (r[0] === 'd' ? roadsD : r[0] === 'm' ? roadsM : roadsA).push(g); });
+  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xc9b88f) : a[0] === 'w' ? rgb(0x57859c) : rgb(0xaeafb4), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
+  const roadPieces = (f, w) => {                                    // a road is cut where it would run over the track (crossings, junctions), so it can never be drawn on the asphalt
+    const p = pts2(f), out = []; let cur = [];
+    const flush = () => { if (cur.length >= 2) { const o = []; cur.forEach((q) => o.push(q[0], q[1])); out.push(o); } cur = []; };
+    for (let i = 0; i < p.length; i++) {
+      if (i) { const a = p[i - 1], c = p[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]), st = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k < st; k++) { const q = [a[0] + (c[0] - a[0]) * k / st, a[1] + (c[1] - a[1]) * k / st]; if (nearTrack(q[0], q[1], w / 2 + 0.3)) flush(); else cur.push(q); } }
+      if (nearTrack(p[i][0], p[i][1], w / 2 + 0.3)) flush(); else cur.push(p[i]);
+    }
+    flush(); return out;
+  };
+  D.road.forEach((r0) => roadPieces(r0[2], r0[1]).forEach((pc) => { const r = [r0[0], r0[1], pc]; const g = ribbonPoly(pts2(pc), r[1], r[0] === 'a' ? -0.012 : r[0] === 'm' ? -0.016 : -0.02, r[0] === 'd' ? rgb(0x7a6a50) : r[0] === 'm' ? rgb(0xa8a9ae) : rgb(0x9e9fa4)); if (g) (r[0] === 'd' ? roadsD : r[0] === 'm' ? roadsM : roadsA).push(g); }));
   const grainTex = (base, amp, spots, dark) => canvasTex(512, 512, (g, w, h) => {      // seamless grain, world-mapped (one tile = 6 m)
     g.fillStyle = 'rgb(' + base + ',' + base + ',' + base + ')'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 40; i++) { const x = Math.random() * w, y = Math.random() * h, r = 30 + Math.random() * 90, v = base + (Math.random() - 0.5) * amp * 1.4;
@@ -1992,12 +2004,14 @@ if (OSM_ON) (function () {
     for (let i = 0; i < spots; i++) { const x = Math.random() * w, y = Math.random() * h, r = 0.6 + Math.random() * 1.6, v = Math.random() < 0.5 ? dark : 255; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.35)'; g.fillRect(x, y, r, r); }
   });
   const sandMat = flatMat(0xffffff, -3); sandMat.map = grainTex(228, 46, 5000, 120);
-  const tarMat = flatMat(0xffffff, -3, 0.9); tarMat.map = grainTex(215, 40, 4000, 90);
+  const tarMat = flatMat(0xffffff, -3, 0.9);                                   // pit apron / paddock: the same asphalt as the track, one tile = 10 m, slightly lighter
+  { const tt = asphaltTex.clone(), tb = asphaltBump.clone(); tt.repeat.set(0.6, 0.6); tb.repeat.set(0.6, 0.6); tt.needsUpdate = tb.needsUpdate = true; tarMat.map = tt; tarMat.bumpMap = tb; tarMat.bumpScale = 0.12; }
   if (sand.length) addMesh(merge(sand), sandMat);
   if (tar.length) addMesh(merge(tar), tarMat);
   if (water.length) addMesh(merge(water), flatMat(0xffffff, -2, 0.15, 0.1));
-  if (roadsA.length) addMesh(merge(roadsA), flatMat(0xffffff, -4));
-  if (roadsM.length) addMesh(merge(roadsM), flatMat(0xffffff, -4));
+  const roadMat = () => { const m = flatMat(0xffffff, -4); m.map = tarMat.map; m.bumpMap = tarMat.bumpMap; m.bumpScale = 0.12; return m; };
+  if (roadsA.length) addMesh(merge(roadsA), roadMat());
+  if (roadsM.length) addMesh(merge(roadsM), roadMat());
   if (roadsD.length) addMesh(merge(roadsD), flatMat(0xffffff, -4));
 
   /* barriers: concrete walls, catch fences, guard rails */
@@ -2750,7 +2764,7 @@ POST = (function () {
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec3 c = texture2D(t, vUv).rgb + texture2D(bloom, vUv).rgb * bk;
-      c *= exposure * 0.72;
+      c *= exposure * 0.84;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(c, c * vec3(0.96, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.5, l));      // cool shadows
       c = mix(c, c * vec3(1.05, 1.0, 0.93), smoothstep(0.5, 2.2, l));            // warm highlights
@@ -3230,6 +3244,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v55</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v56</div>
 </body>
 </html>
