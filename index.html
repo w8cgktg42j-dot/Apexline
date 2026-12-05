@@ -1669,6 +1669,12 @@ function buildModelCar(spec) {
     g.children.slice().forEach((ch) => { if (/CALIPER/i.test(ch.name)) pivot.attach(ch); else spin.attach(ch); });
     recentreWheel(root, pivot, spin); wheels.push({ pivot, spin, front: c.z > 0 });
   });
+  wheels.forEach((w) => w.pivot.traverse((m) => {      // wheel / brake disc / caliper stay readable inside the dark wheel arch: a little self-light
+    if (!m.isMesh || !m.material || m.material.transparent || /tyre|tire|rubber/i.test(m.material.name || '')) return;
+    const mt = m.material = m.material.clone();
+    if (mt.map) { mt.emissiveMap = mt.map; mt.emissive = new THREE.Color(1, 1, 1); } else mt.emissive = mt.color.clone();
+    mt.emissiveIntensity = 0.28; mt.envMapIntensity = Math.max(mt.envMapIntensity || 1, 1.5);
+  }));
   root.traverse((m) => { if (m.isMesh) { m.castShadow = !(m.material && m.material.transparent); } });
   const half = M.len / 2, ao = new THREE.Mesh(new THREE.PlaneGeometry(2.7, M.len + 1.6), new THREE.MeshBasicMaterial({ map: aoTexture(), transparent: true, depthWrite: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
   ao.rotation.x = -Math.PI / 2; ao.position.set(0, 0.035, 0); ao.renderOrder = 2; root.add(ao);
@@ -3391,6 +3397,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v64</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v65</div>
 </body>
 </html>
