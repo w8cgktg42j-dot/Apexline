@@ -2197,7 +2197,7 @@ if (OSM_ON) (function () {
   if (banG.length) addMesh(merge(banG), std({ map: banTex, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   if (wallsG.length) addMesh(merge(wallsG), std({ vertexColors: true, color: srgb(0xffffff), roughness: 0.9, side: THREE.DoubleSide }), true);
   if (fenceG.length) { const fm = std({ map: fenceTex, vertexColors: true, alphaTest: 0.05, alphaToCoverage: true, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide });
-    fm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= 0.7 * (1.0 - smoothstep(10.0, 50.0, length(vViewPosition)));'); };   // the mesh moirés at a distance: fade it out
+    fm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= 0.5 * (1.0 - smoothstep(8.0, 34.0, length(vViewPosition)));'); };   // the mesh moirés at a distance: fade it out
     addMesh(merge(fenceG), fm); }
   if (railG.length) addMesh(merge(railG), std({ map: railTex, vertexColors: true, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }));
 
@@ -3394,6 +3394,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v68</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v69</div>
 </body>
 </html>
