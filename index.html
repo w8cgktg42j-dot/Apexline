@@ -789,6 +789,9 @@ function parseGLB(ab, raw) {                                      // raw: keep t
     // readability: matte dark tyres (no emissive, little reflection) vs. satin paint (less mirror-like) so the two read as different materials
     if (!raw && /tyre/i.test(ms.name)) { ms.emissive = new THREE.Color(0x000000); ms.emissiveIntensity = 0; ms.roughness = 0.95; ms.metalness = 0; ms.envMapIntensity = 0.25; }
     if (!raw && /chassis|_ext1|cab1/i.test(ms.name)) { ms.envMapIntensity = 0.9; ms.roughness = Math.max(ms.roughness, 0.42); ms.metalness = Math.min(ms.metalness, 0.3); }
+    // light, fully metallic body paint reflects the (dark) environment and renders black: let the paint colour show
+    { const c = ms.color, luma = (c.r + c.g + c.b) / 3;
+      if (!raw && !ms.transparent && ms.metalness > 0.6 && luma > 0.3 && !/tyre|wheel|rim|chrom|disc|caliper|exhaust|brake|mirror|glass|light/i.test(ms.name)) { ms.metalness = 0.4; ms.envMapIntensity = 1.1; } }
     return (matCache[i] = ms);
   }
   const geoCache = {};
@@ -3388,6 +3391,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v62</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v63</div>
 </body>
 </html>
