@@ -1290,6 +1290,9 @@ function imgTexMirror(url, rx) {                                      // photo t
 }
 const grassPhoto = imgTexMirror(PHOTO.grass, 1500);
 const groundMat = std({ color: new THREE.Color(1.0, 0.85, 0.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
+groundMat.onBeforeCompile = (sh) => {      // far away the photo tile turns into its average colour: no repeating lattice / moire on the horizon
+  sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec3 preG = diffuseColor.rgb;\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, preG * vec3(0.092, 0.17, 0.045), smoothstep(40.0, 260.0, length(vViewPosition)) * 0.8);');
+};
 let COARSE_Y = null;                                                  // height of the coarse terrain mesh (exact triangle interpolation) so props can stand on what is drawn
 if (!TERR) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
@@ -1344,8 +1347,8 @@ const lamps = [];
   const chk = canvasTex(64, 8, (c, w, h) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#fff'; c.fillRect(x * 4, y * 4, 4, 4); } });
   const line = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1.6), new THREE.MeshStandardMaterial({ map: chk, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }));
   line.rotation.x = -Math.PI / 2; line.position.y = 0.01; g.add(line);
-  const steel = std({ color: srgb(0x30343a), roughness: 0.5, metalness: 0.6 });
-  const bannerMat = std({ map: bannerTex('APEXLINE  ·  START / ZIEL', '#10151c', '#ff5a1f'), roughness: 0.6 });
+  const steel = std({ color: srgb(0x7b838d), roughness: 0.45, metalness: 0.5 });
+  const bt = bannerTex('APEXLINE  ·  START / ZIEL', '#10151c', '#ff5a1f'), bannerMat = std({ map: bt, emissive: new THREE.Color(1, 1, 1), emissiveMap: bt, emissiveIntensity: 0.55, roughness: 0.6 });
   const px = HALF + 2.2;
   box(0.8, 9, 0.8, steel, px, 4.5, 0, g); box(0.8, 9, 0.8, steel, -px, 4.5, 0, g);
   const beam = box(px * 2 + 0.8, 1.7, 0.9, bannerMat, 0, 8.2, 0, g);
@@ -3383,6 +3386,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v58</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v59</div>
 </body>
 </html>
