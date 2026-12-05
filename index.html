@@ -1983,9 +1983,9 @@ function buildCar(spec, color) {
     });
     ic.frustumCulled = false; scene.add(ic); if (it) { it.frustumCulled = false; scene.add(it); }
   };
-  const oakMat = crownMat(leafTex), pineMat = crownMat(needleTex);
-  plant(cardGeo(pineCards), pineTrunk, pineMat, OSM_ON ? 1100 : 850, 22, OSM_ON ? 420 : 230, 0.8, 1.6, [0.3, 0.05]);
-  plant(cardGeo(oakCards), oakTrunk, oakMat, OSM_ON ? 600 : 480, 22, OSM_ON ? 380 : 200, 0.8, 1.5, [0.2, 0.08]);
+  const oakMat = crownMat(leafTex), pineMat = crownMat(needleTex), DENS = OSM_ON ? Math.min(2.2, Math.max(1, LEN / 9000)) : 1;   // long real tracks (Nordschleife) get denser forest
+  plant(cardGeo(pineCards), pineTrunk, pineMat, Math.round((OSM_ON ? 1100 : 850) * DENS), 22, OSM_ON ? 420 : 230, 0.8, 1.6, [0.3, 0.05]);
+  plant(cardGeo(oakCards), oakTrunk, oakMat, Math.round((OSM_ON ? 600 : 480) * DENS), 22, OSM_ON ? 380 : 200, 0.8, 1.5, [0.2, 0.08]);
   plant(cardGeo(bushCards), null, oakMat, 320, 17, 34, 0.9, 1.8, [0.2, 0.1]);
 
   /* real birch models (CC BY 4.0, Igor_K.): instanced, 4 variants, alpha-tested leaves */
@@ -3386,6 +3386,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v59</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v60</div>
 </body>
 </html>
