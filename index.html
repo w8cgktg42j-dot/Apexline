@@ -1163,6 +1163,7 @@ function imgTexMirror(url, rx) {                                      // photo t
 }
 const grassPhoto = imgTexMirror(PHOTO.grass, 1500);
 const groundMat = std({ color: new THREE.Color(1.0, 0.85, 0.95), map: grassPhoto, envMapIntensity: 0.15, roughness: 1 });
+let COARSE_Y = null;                                                  // height of the coarse terrain mesh (exact triangle interpolation) so props can stand on what is drawn
 if (!TERR) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(30, -0.3, 160); ground.receiveShadow = true; scene.add(ground);
@@ -1175,6 +1176,12 @@ if (!TERR) {
     const k = j * xs.length + i; const hs = (HGT(x, z) * 2 + HGT(x + 8, z) + HGT(x - 8, z) + HGT(x, z + 8) + HGT(x, z - 8)) / 6; pos.set([x, hs - 0.9, z], k * 3); uv.set([x / 9000, z / 9000], k * 2); HNRM(x, z, t3); nor.set(t3, k * 3);
     if (i < xs.length - 1 && j < zs.length - 1) { const a = k, b = k + 1, c = k + xs.length, d = c + 1; idx.push(a, c, b, b, c, d); }
   }));
+  COARSE_Y = (x, z) => {
+    const find = (A, v) => { let lo = 0, hi = A.length - 2; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (A[mid] <= v) lo = mid; else hi = mid - 1; } return lo; };
+    const i = find(xs, x), j = find(zs, z), u = Math.min(1, Math.max(0, (x - xs[i]) / (xs[i + 1] - xs[i]))), v = Math.min(1, Math.max(0, (z - zs[j]) / (zs[j + 1] - zs[j])));
+    const Y = (ii, jj) => pos[(jj * xs.length + ii) * 3 + 1], ya = Y(i, j), yb = Y(i + 1, j), yc = Y(i, j + 1), yd = Y(i + 1, j + 1);
+    return u + v <= 1 ? ya + u * (yb - ya) + v * (yc - ya) : yd + (1 - v) * (yb - yd) + (1 - u) * (yc - yd);
+  };
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
   const VG = 34, vm = std({ vertexColors: true, color: new THREE.Color(1.8, 1.15, 1.4), map: grassPhoto, envMapIntensity: 0.15, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -1956,10 +1963,10 @@ if (OSM_ON) (function () {
       return best < HALF + (mg === undefined ? 0.3 : mg);
     };
     nearTrack = onTrack;
-    sinkAt = (x, z) => {                                             // same profile as the grass verge in main1.js (0.04 + 0.86 t^2 over 34 m, then the coarse ground at -0.9)
+    sinkAt = (x, z) => {                                             // how far the drawn ground lies below HGT: the higher of the grass verge (0.04 + 0.86 t^2 over 34 m, as in main1.js) and the coarse terrain mesh
       const cx = Math.floor(x / TC), cz = Math.floor(z / TC); let best = 1e9;
       for (let u = -3; u <= 3; u++) for (let w = -3; w <= 3; w++) { const l = th.get((cx + u) * 100003 + cz + w); if (!l) continue; for (let k = 0; k < l.length; k++) { const d = Math.hypot(x - TRACK.px[l[k]], z - TRACK.pz[l[k]]); if (d < best) best = d; } }
-      const t = Math.min(1, Math.max(0, (best - (HALF - 0.4)) / 34)); return TERR_ON ? 0.04 + 0.86 * t * t : 0;
+      const t = Math.min(1, Math.max(0, (best - (HALF - 0.4)) / 34)); if (!TERR_ON) return 0; const h = HGT(x, z), hc = COARSE_Y ? COARSE_Y(x, z) : h - 0.9, hv = best < HALF - 0.4 + 34 ? h - 0.04 - 0.86 * t * t : -1e9; return h - Math.max(hc, hv);
     };
     D.bar.forEach((b) => {
       const p = pts2(b[2]); let cur = [];
@@ -3223,6 +3230,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v54</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v55</div>
 </body>
 </html>
