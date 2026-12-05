@@ -581,13 +581,34 @@ function makeCarState(spec) {
   return {
     spec, x: 0, z: 0, phi: 0, vx: 0, vy: 0, w: 0,
     steer: 0, delta: 0, ax: 0, ay: 0,
-    gear: 1, rpm: 1000, slipF: 0, slipR: 0, spin: 0, lockup: 0,
+    gear: 1, rpm: 1000, slipF: 0, slipR: 0, spin: 0, lockup: 0, uF: 0, uR: 0, uD: 0,
     brakeLight: 0
   };
 }
 
-function tyreForce(alpha, D, B) {
-  return -D * Math.sin(1.5 * Math.atan(B * alpha));
+const KP = 0.12, AP_F = 0.13, AP_R = 0.115, MEFF = 50;      // peak slip ratio, peak slip angles (front/rear), reflected driveline inertia per axle (kg)
+function grip(sig) {                                          // normalised tyre curve: clean peak at sig = 1, then ~20 % fall-off (grip breaks away)
+  return sig <= 1 ? Math.sin(1.5707963 * sig) : 0.8 + 0.2 * Math.exp(-(sig - 1) * 1.6);
+}
+// one axle: driven axles carry a wheel-slip state c[key] (m/s), so wheelspin builds and recovers over time; braking / coasting uses the friction ellipse
+function axleForce(c, key, Fd, Fb, D, alpha, ap, tc, abl, tcl, vref, dt, sgn) {
+  const ta = Math.tan(alpha) / Math.tan(ap);
+  let u = c[key];
+  if (Fd > 0 && Fb < 1) {
+    let sig = Math.hypot(u / vref / KP, ta), F = Fd;
+    if (tc) F = Math.min(F * clamp((1.15 - sig) / 0.3, 0, 1), D * 0.9);   // traction control: cuts power before the tyre lets go
+    const fx = D * grip(sig) / Math.max(sig, 1e-4) * (u / vref / KP);
+    const k = D * 1.5707963 / KP / vref;
+    u += dt * ((F - fx) / MEFF - c.ax) / (1 + dt * k / MEFF);
+    u = clamp(u, -2, 60); c[key] = u;
+    const kn = u / vref / KP; sig = Math.hypot(kn, ta);
+    const f = D * grip(sig) / Math.max(sig, 1e-4);
+    return [f * kn, -f * ta];
+  }
+  c[key] = u * Math.exp(-dt * 25);
+  const Fx = clamp(Fd - Fb * sgn, -D * abl, D * tcl);
+  const DL = Math.sqrt(Math.max(D * D - Fx * Fx, (0.18 * D) ** 2));
+  return [Fx, -DL * grip(Math.abs(ta)) * Math.sign(ta)];
 }
 
 function stepCar(c, inp, surfMu, dt) {
@@ -598,8 +619,10 @@ function stepCar(c, inp, surfMu, dt) {
 
   // steering limited to what the tyres can use at this speed
   const aLatMax = s.mu * surfMu * G * (1 + s.downforce * c.vx * c.vx / (s.mass * G) * 0.8) * 0.92;
-  const lim = Math.min(0.52, s.L * aLatMax / (c.vx * c.vx + 9) + 0.03);
-  let delta = inp.steer * (c.vx < 0 ? Math.min(lim, 0.34) : lim);   // reverse: less steering lock, easier to control
+  const lim = Math.min(0.52, s.L * aLatMax / (c.vx * c.vx + 9) + 0.15);
+  let limE = lim;
+  if (c.vx > 3 && inp.steer * c.vy > 0) limE += clamp(Math.abs(Math.atan2(c.vy, c.vx)) * 1.6, 0, 0.45);   // countersteering a slide gets the full lock
+  let delta = inp.steer * (c.vx < 0 ? Math.min(lim, 0.34) : limE);   // reverse: less steering lock, easier to control
   if (esp && c.vx > 6) {
     const beta = Math.atan2(c.vy, Math.abs(c.vx));
     const gain = clamp((Math.abs(beta) - 0.05) / 0.12, 0, 1);
@@ -635,27 +658,23 @@ function stepCar(c, inp, surfMu, dt) {
   const Fbrk = brake * s.brakeF, capF = abs ? 0.82 : 0.97, capR = abs ? 0.5 : 0.7;
   const FbF = Math.min(Fbrk * s.brakeBias, Df * capF), FbR = Math.min(Fbrk * (1 - s.brakeBias), Dr * capR);
 
-  // longitudinal tyre forces (friction circle)
+  // tyre forces per axle
   const drv = s.drive || 'rwd', fs = drv === 'fwd' ? 1 : drv === 'awd' ? (s.awdF === undefined ? 0.4 : s.awdF) : 0;   // share of drive force on the front axle
   const FdF = Fdrive * fs, FdR = Fdrive - FdF;
-  let Fxr = FdR - FbR * sgn;
-  let Fxf = FdF - FbF * sgn;
   const tcl = tc ? 0.86 : 0.98, abl = abs ? 0.86 : 0.98;      // traction control limits drive force, ABS limits brake force
-  const Fxr_c = clamp(Fxr, -Dr * abl, Dr * tcl);
-  const Fxf_c = clamp(Fxf, -Df * abl, Df * tcl);
-  c.spin = Fdrive > 0 && ((FdR > 0 && Math.abs(Fxr) > Dr * 0.92) || (FdF > 0 && Math.abs(Fxf) > Df * 0.92)) ? 1 : 0;
-  c.lockup = Math.abs(Fxf) > Df * 0.98 ? 1 : 0;
-
-  // lateral tyre forces
   const vxa = Math.sqrt(c.vx * c.vx + 25);
   const vxs = c.vx >= 0 ? vxa : -vxa;                                  // reversing: steering and slip angles flip, like in a real car
   const alphaF = Math.atan((c.vy + s.a * c.w) / vxs) - delta;
   const alphaR = Math.atan((c.vy - s.b * c.w) / vxs);
-  const DfL = Math.sqrt(Math.max(Df * Df - Fxf_c * Fxf_c, (0.18 * Df) ** 2));
-  const DrL = Math.sqrt(Math.max(Dr * Dr - Fxr_c * Fxr_c, (0.18 * Dr) ** 2));
+  const vref = Math.max(Math.abs(c.vx), 3);
   const kst = clamp(Math.abs(c.vx) / 3, 0, 1);                          // no cornering force at a standstill: the car cannot turn on the spot
-  const Fyf = tyreForce(alphaF, DfL, 10) * kst;
-  const Fyr = tyreForce(alphaR, DrL, 12) * kst;
+  const [Fxf_c, Fyf0] = axleForce(c, 'uF', FdF, FbF, Df, alphaF, AP_F, tc, abl, tcl, vref, dt, sgn);
+  const [Fxr_c, Fyr0] = axleForce(c, 'uR', FdR, FbR, Dr, alphaR, AP_R, tc, abl, tcl, vref, dt, sgn);
+  const Fyf = Fyf0 * kst, Fyr = Fyr0 * kst;
+  const uD = drv === 'fwd' ? c.uF : drv === 'rwd' ? c.uR : Math.max(c.uF, c.uR);
+  c.uD = Fdrive > 0 ? uD : 0;
+  c.spin = Fdrive > 0 && uD / vref / KP > 1 ? 1 : 0;
+  c.lockup = Math.abs(Fxf_c) > Df * 0.98 && FbF > 0 ? 1 : 0;
   c.slipF = alphaF; c.slipR = alphaR;
 
   // resistances
@@ -688,10 +707,10 @@ function stepCar(c, inp, surfMu, dt) {
 
 function updateDrivetrain(c, dt) {
   const s = c.spec;
-  const kmh = Math.abs(c.vx) * 3.6;
+  const kmh = Math.abs(c.vx) * 3.6, kmhW = (Math.abs(c.vx) + Math.max(0, c.uD || 0)) * 3.6;   // wheelspin makes the revs jump
   if (s.gearTops.length === 1) {                      // single-speed EV
     c.gear = 1;
-    c.rpm = 1500 + (s.redline - 1500) * clamp(kmh / s.gearTops[0], 0, 1);
+    c.rpm = 1500 + (s.redline - 1500) * clamp(kmhW / s.gearTops[0], 0, 1);
     return;
   }
   const tops = s.gearTops;
@@ -701,7 +720,7 @@ function updateDrivetrain(c, dt) {
   c.gear = g;
   const low = g === 1 ? 0 : tops[g - 2] * 0.62;
   const hi = tops[g - 1];
-  const target = Math.max(1000, s.redline * 0.94 * kmh / hi);       // rpm follows road speed in the current gear, idle ~1000
+  const target = Math.max(1000, Math.min(s.redline, s.redline * 0.94 * kmhW / hi));       // rpm follows road speed in the current gear, idle ~1000
   c.rpm += (target - c.rpm) * Math.min(1, dt * 9);
 }
 
@@ -2534,7 +2553,7 @@ function placeMesh(r) {
     placeCar(m.root, P.x, P.z, P.phi, PS);
     const roll = Math.max(-0.03, Math.min(0.03, P.vx * P.w * 0.0035)), pitch = -Math.max(-0.022, Math.min(0.022, P.ax * 0.0025));
     m.body.rotation.z += (roll - m.body.rotation.z) * 0.15; m.body.rotation.x += (pitch - m.body.rotation.x) * 0.15;
-    m.wheels.forEach((w) => { w.spin.rotation.x += P.vx * 0.016 / (w.r || 0.34); if (w.front) w.pivot.rotation.y = P.delta; });
+    { const dr = P.spec.drive || 'rwd'; m.wheels.forEach((w) => { const driven = dr === 'awd' || (dr === 'fwd') === !!w.front; w.spin.rotation.x += (P.vx + (driven ? Math.min(P.uD || 0, 30) : 0)) * 0.016 / (w.r || 0.34); if (w.front) w.pivot.rotation.y = P.delta; }); }
     m.tail.emissiveIntensity = P.brakeLight ? 3.5 : 0.5; m.glow.material.opacity = P.brakeLight ? 0.5 : 0;
   } else {
     const a = r.ai, p = poseAt(a.s, a.d);
@@ -3394,6 +3413,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v69</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v70</div>
 </body>
 </html>
