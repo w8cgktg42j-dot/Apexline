@@ -1671,7 +1671,7 @@ function buildModelCar(spec) {
   ao.rotation.x = -Math.PI / 2; ao.position.set(0, 0.035, 0); ao.renderOrder = 2; root.add(ao);
   const tail = { emissiveIntensity: 0 };
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-  glow.scale.set(2.6, 1.1, 1); glow.position.set(0, M.glowY, -half - 0.2); body.add(glow);
+  glow.scale.set(1.8, 0.4, 1); glow.position.set(0, M.glowY, -half - 0.2); body.add(glow);
   return { root, body, wheels, tail, glow };
 }
 
@@ -1791,7 +1791,7 @@ function buildCar(spec, color) {
   const tail = new THREE.MeshStandardMaterial({ color: srgb(0x300000), emissive: srgb(0xff1010), emissiveIntensity: 0.5 });
   add(new THREE.BoxGeometry(1.2, 0.05, 0.04), tail, 0, 0.72, D.rz0 - 0.02);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-  glow.scale.set(2.6, 1.1, 1); glow.position.set(0, 0.74, D.rz0 - 0.2); body.add(glow);
+  glow.scale.set(1.8, 0.4, 1); glow.position.set(0, 0.74, D.rz0 - 0.2); body.add(glow);
   const wheels = [];
   [[-1, W.fz, W.fx, W.fr, W.fw, true], [1, W.fz, W.fx, W.fr, W.fw, true], [-1, W.rz, W.rx, W.rr, W.rw, false], [1, W.rz, W.rx, W.rr, W.rw, false]].forEach((w) => {
     const sx = w[0], z = w[1], x = w[2], r = w[3], wd = w[4], k = r / 0.34;
@@ -2527,12 +2527,12 @@ function placeMesh(r) {
     const roll = Math.max(-0.06, Math.min(0.06, P.vx * P.w * 0.0035)), pitch = -Math.max(-0.045, Math.min(0.045, P.ax * 0.0025));
     m.body.rotation.z += (roll - m.body.rotation.z) * 0.15; m.body.rotation.x += (pitch - m.body.rotation.x) * 0.15;
     m.wheels.forEach((w) => { w.spin.rotation.x += P.vx * 0.016 / (w.r || 0.34); if (w.front) w.pivot.rotation.y = P.delta; });
-    m.tail.emissiveIntensity = P.brakeLight ? 3.5 : 0.5; m.glow.material.opacity = P.brakeLight ? 0.9 : 0;
+    m.tail.emissiveIntensity = P.brakeLight ? 3.5 : 0.5; m.glow.material.opacity = P.brakeLight ? 0.5 : 0;
   } else {
     const a = r.ai, p = poseAt(a.s, a.d);
     placeCar(m.root, p.x, p.z, p.phi, a.s);
     m.wheels.forEach((w) => { w.spin.rotation.x += a.v * 0.016 / (w.r || 0.34); });
-    m.tail.emissiveIntensity = a.braking ? 3.5 : 0.5; m.glow.material.opacity = a.braking ? 0.9 : 0;
+    m.tail.emissiveIntensity = a.braking ? 3.5 : 0.5; m.glow.material.opacity = a.braking ? 0.5 : 0;
   }
 }
 
@@ -3386,6 +3386,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v60</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v61</div>
 </body>
 </html>
