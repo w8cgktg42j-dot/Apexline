@@ -577,7 +577,21 @@ const CAR_SPECS = [
 if (typeof COMMERCIAL !== 'undefined' && COMMERCIAL) { for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (CAR_SPECS[i].model) CAR_SPECS.splice(i, 1); }   // commercial build: no third-party models
 CAR_SPECS.forEach(s => { s.L = s.a + s.b; });
 
+/* handling is derived from each car's own data (grip level, drive layout, mass, height, downforce), so every new / imported car gets a fitting tune automatically.
+   Explicit values in the spec (lat, apF, apR, fB) always win. */
+function deriveHandling(s) {
+  const mu = s.mu, drv = s.drive || 'rwd', h = s.h || 0.5;
+  let g = mu >= 1.9 ? 1.55 : mu >= 1.7 ? 1.38 : mu >= 1.5 ? 1.15 : mu >= 1.3 ? 1.02 : 0.92;          // tyre class -> realistic static lateral g
+  if (h >= 0.6) g *= 0.9; if (s.mass > 2200) g *= 0.95; if (s.mass < 1100) g *= 1.04;                  // tall / heavy cars roll and load up their outside tyres
+  if (s.lat === undefined) s.lat = clamp(g / (1.48 * mu), 0.3, 0.8);
+  const slick = mu >= 1.9 ? 0.10 : mu >= 1.7 ? 0.115 : mu >= 1.5 ? 0.13 : 0.145;                          // peak slip angle: slicks bite sharply, road tyres are softer
+  if (s.apF === undefined) s.apF = slick + 0.005;
+  if (s.apR === undefined) s.apR = slick - 0.01 * (drv === 'fwd' ? 0 : 1);
+  if (s.fB === undefined) s.fB = drv === 'fwd' ? 0.89 : drv === 'awd' ? 0.92 : 0.95;                         // front-driven cars understeer most, rear-driven stay neutral
+  if (!s.xfer) s.xfer = undefined;
+}
 function makeCarState(spec) {
+  deriveHandling(spec);
   return {
     spec, x: 0, z: 0, phi: 0, vx: 0, vy: 0, w: 0,
     steer: 0, delta: 0, ax: 0, ay: 0,
@@ -586,12 +600,12 @@ function makeCarState(spec) {
   };
 }
 
-const LAT = 0.62, KP = 0.12, AP_F = 0.13, AP_R = 0.115, MEFF = 50;      // peak slip ratio, peak slip angles (front/rear), reflected driveline inertia per axle (kg)
+const KP = 0.12, MEFF = 50;      // peak slip ratio, peak slip angles (front/rear), reflected driveline inertia per axle (kg)
 function grip(sig) {                                          // normalised tyre curve: clean peak at sig = 1, then ~20 % fall-off (grip breaks away)
   return sig <= 1 ? Math.sin(1.5707963 * sig) : 0.8 + 0.2 * Math.exp(-(sig - 1) * 1.6);
 }
 // one axle: driven axles carry a wheel-slip state c[key] (m/s), so wheelspin builds and recovers over time; braking / coasting uses the friction ellipse
-function axleForce(c, key, Fd, Fb, D, alpha, ap, tc, abl, tcl, vref, dt, sgn) {
+function axleForce(c, key, Fd, Fb, D, alpha, ap, LAT, tc, abl, tcl, vref, dt, sgn) {
   const ta = Math.tan(alpha) / Math.tan(ap);
   let u = c[key];
   if (Fd > 0 && Fb < 1) {
@@ -653,7 +667,7 @@ function stepCar(c, inp, surfMu, dt) {
   let Fzr = m * G * s.a / s.L + down * 0.55 + dFzT;
   Fzf = Math.max(Fzf, 1500); Fzr = Math.max(Fzr, 1500);
   const ltr = clamp(Math.abs(c.ay) / (s.mu * G), 0, 1.2);                          // lateral load transfer: the loaded outside tyres give back less than the unloaded ones lose
-  const Df = s.mu * surfMu * Fzf * 0.93 * (1 - 0.13 * ltr), Dr = s.mu * surfMu * Fzr * (1 - 0.09 * ltr);   // front a touch weaker: safe understeer
+  const Df = s.mu * surfMu * Fzf * s.fB * (1 - 0.13 * ltr), Dr = s.mu * surfMu * Fzr * (1 - 0.09 * ltr);   // front a touch weaker: safe understeer
 
   // brake force distribution: the rear never gets more than it can hold, so the car stays straight under braking
   const Fbrk = brake * s.brakeF, capF = abs ? 0.82 : 0.97, capR = abs ? 0.5 : 0.7;
@@ -671,8 +685,8 @@ function stepCar(c, inp, surfMu, dt) {
   const alphaF = c.aF, alphaR = c.aR;
   const vref = Math.max(Math.abs(c.vx), 3);
   const kst = clamp(Math.abs(c.vx) / 3, 0, 1);                          // no cornering force at a standstill: the car cannot turn on the spot
-  const [Fxf_c, Fyf0] = axleForce(c, 'uF', FdF, FbF, Df, alphaF, AP_F, tc, abl, tcl, vref, dt, sgn);
-  const [Fxr_c, Fyr0] = axleForce(c, 'uR', FdR, FbR, Dr, alphaR, AP_R, tc, abl, tcl, vref, dt, sgn);
+  const [Fxf_c, Fyf0] = axleForce(c, 'uF', FdF, FbF, Df, alphaF, s.apF, s.lat, tc, abl, tcl, vref, dt, sgn);
+  const [Fxr_c, Fyr0] = axleForce(c, 'uR', FdR, FbR, Dr, alphaR, s.apR, s.lat, tc, abl, tcl, vref, dt, sgn);
   const Fyf = Fyf0 * kst, Fyr = Fyr0 * kst;
   const uD = drv === 'fwd' ? c.uF : drv === 'rwd' ? c.uR : Math.max(c.uF, c.uR);
   c.uD = Fdrive > 0 ? uD : 0;
@@ -727,7 +741,7 @@ function updateDrivetrain(c, dt) {
   c.rpm += (target - c.rpm) * Math.min(1, dt * 9);
 }
 
-if (typeof module !== 'undefined') module.exports = { CAR_SPECS, makeCarState, stepCar, updateDrivetrain, clamp, G };
+if (typeof module !== 'undefined') module.exports = { deriveHandling, CAR_SPECS, makeCarState, stepCar, updateDrivetrain, clamp, G };
 
 (function () {
 'use strict';
@@ -3416,6 +3430,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v72</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v73</div>
 </body>
 </html>
