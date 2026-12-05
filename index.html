@@ -601,8 +601,8 @@ function makeCarState(spec) {
 }
 
 const KP = 0.12, MEFF = 50;      // peak slip ratio, peak slip angles (front/rear), reflected driveline inertia per axle (kg)
-function grip(sig) {                                          // normalised tyre curve: clean peak at sig = 1, then ~20 % fall-off (grip breaks away)
-  return sig <= 1 ? Math.sin(1.5707963 * sig) : 0.8 + 0.2 * Math.exp(-(sig - 1) * 1.6);
+function grip(sig) {                                          // normalised tyre curve: clean peak at sig = 1, then ~14 % fall-off (grip breaks away)
+  return sig <= 1 ? Math.sin(1.5707963 * sig) : 0.86 + 0.14 * Math.exp(-(sig - 1) * 1.2);
 }
 // one axle: driven axles carry a wheel-slip state c[key] (m/s), so wheelspin builds and recovers over time; braking / coasting uses the friction ellipse
 function axleForce(c, key, Fd, Fb, D, alpha, ap, LAT, tc, abl, tcl, vref, dt, sgn) {
@@ -633,7 +633,7 @@ function stepCar(c, inp, surfMu, dt) {
 
   // steering limited to what the tyres can use at this speed
   const aLatMax = s.mu * surfMu * G * (1 + s.downforce * c.vx * c.vx / (s.mass * G) * 0.8) * 0.92;
-  const lim = Math.min(0.52, s.L * aLatMax / (c.vx * c.vx + 9) + 0.15);
+  const lim = Math.min(0.52, s.L * aLatMax / (c.vx * c.vx + 9) + 0.04 + 0.3 * s.apF);
   let limE = lim;
   if (c.vx > 3 && inp.steer * c.vy > 0) limE += clamp(Math.abs(Math.atan2(c.vy, c.vx)) * 1.6, 0, 0.45);   // countersteering a slide gets the full lock
   let delta = inp.steer * (c.vx < 0 ? Math.min(lim, 0.34) : limE);   // reverse: less steering lock, easier to control
@@ -680,11 +680,13 @@ function stepCar(c, inp, surfMu, dt) {
   const vxa = Math.sqrt(c.vx * c.vx + 25);
   const vxs = c.vx >= 0 ? vxa : -vxa;                                  // reversing: steering and slip angles flip, like in a real car
   const kr = Math.min(1, vxa * dt / 0.7);                              // tyre relaxation length: side force builds up over ~0.7 m of rolling, so the car does not snap
-  c.aF += (Math.atan((c.vy + s.a * c.w) / vxs) - delta - c.aF) * kr;
-  c.aR += (Math.atan((c.vy - s.b * c.w) / vxs) - c.aR) * kr;
+  const vyF = c.vy + s.a * c.w, vyR = c.vy - s.b * c.w, cdl = Math.cos(delta), sdl = Math.sin(delta);
+  const latF = vyF * cdl - c.vx * sdl, lonF = c.vx * cdl + vyF * sdl;           // wheel-frame velocity of each axle: the side force always opposes the sideways slide, whichever way the car points
+  c.aF += (Math.atan2(latF, Math.sqrt(lonF * lonF + 25)) - c.aF) * kr;
+  c.aR += (Math.atan2(vyR, Math.sqrt(c.vx * c.vx + 25)) - c.aR) * kr;
   const alphaF = c.aF, alphaR = c.aR;
   const vref = Math.max(Math.abs(c.vx), 3);
-  const kst = clamp(Math.abs(c.vx) / 3, 0, 1);                          // no cornering force at a standstill: the car cannot turn on the spot
+  const kst = clamp(Math.hypot(c.vx, c.vy) / 3, 0, 1);                          // no cornering force at a standstill: the car cannot turn on the spot
   const [Fxf_c, Fyf0] = axleForce(c, 'uF', FdF, FbF, Df, alphaF, s.apF, s.lat, tc, abl, tcl, vref, dt, sgn);
   const [Fxr_c, Fyr0] = axleForce(c, 'uR', FdR, FbR, Dr, alphaR, s.apR, s.lat, tc, abl, tcl, vref, dt, sgn);
   const Fyf = Fyf0 * kst, Fyr = Fyr0 * kst;
@@ -712,7 +714,8 @@ function stepCar(c, inp, surfMu, dt) {
   c.vx += c.ax * dt;
   c.vy += c.ay * dt;
   c.w += wdot * dt;
-  { const kin = c.vx < 0 ? 1 : clamp(1 - c.vx / 2.5, 0, 1);            // crawling / reversing: kinematic steering (stable, correct sense, no turning on the spot)
+  { const spd2 = Math.hypot(c.vx, c.vy), kin = (c.vx < 0 && Math.abs(c.vy) < 0.6 * -c.vx) ? 1 : clamp(1 - spd2 / 2.5, 0, 1);   // kinematic only when really crawling or reversing: a sideways slide keeps its momentum
+              // crawling / reversing: kinematic steering (stable, correct sense, no turning on the spot)
     if (kin > 0) { const wT = c.vx * Math.tan(delta) / s.L; c.w += (wT - c.w) * Math.min(1, 14 * dt) * kin; c.vy -= c.vy * Math.min(1, 9 * dt) * kin; } }
   const sp = Math.sin(c.phi), co = Math.cos(c.phi);
   c.phi += c.w * dt;
@@ -3009,7 +3012,7 @@ for (let i = 0; i < 40; i++) {
 }
 function emit(x, z, color, size) {
   const p = puffs[puffI++ % puffs.length]; p.sp.position.set(x, 0.3 + HGT(x, z), z); p.sp.material.color.setHex(color);
-  p.life = p.max = 0.9 + Math.random() * 0.5; p.size = size; p.vy = 0.6 + Math.random() * 0.8; p.sp.visible = true;
+  p.life = p.max = 0.9 + Math.random() * 0.5; p.size = size; p.vy = 0.6 + Math.random() * 0.8; p.rot = Math.random() * 6.28; p.sp.visible = true;
 }
 const SK_N = 1600, skPos = new Float32Array(SK_N * 12), skGeo = new THREE.BufferGeometry(), skPrev = [null, null]; let skI = 0;
 skGeo.setAttribute('position', new THREE.BufferAttribute(skPos, 3)); { const ix = []; for (let i = 0; i < SK_N; i++) { const b = i * 4; ix.push(b, b + 1, b + 2, b, b + 2, b + 3); } skGeo.setIndex(ix); } skGeo.setDrawRange(0, 0);
@@ -3019,7 +3022,7 @@ function updatePuffs(dt) {
   puffs.forEach((p) => {
     if (p.life <= 0) return; p.life -= dt;
     if (p.life <= 0) { p.sp.visible = false; return; }
-    const k = p.life / p.max; p.sp.material.opacity = k * 0.5; p.sp.scale.setScalar(p.size * (2 - k)); p.sp.position.y += p.vy * dt; p.sp.quaternion.copy(camera.quaternion);
+    const k = p.life / p.max; p.sp.material.opacity = Math.min(1, (1 - k) * 6) * k * 0.4; p.sp.scale.setScalar(p.size * (2 - k)); p.sp.position.y += p.vy * dt; p.sp.quaternion.copy(camera.quaternion); p.sp.rotateZ(p.rot || 0);
   });
   if (!SMOKE_ON || (state !== 'racing' && state !== 'finished')) return;
   const sp = Math.sin(P.phi), co = Math.cos(P.phi), v = Math.hypot(P.vx, P.vy), off = Math.abs(loc.d) > HALF + KERB_W;
@@ -3430,6 +3433,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v74</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v75</div>
 </body>
 </html>
