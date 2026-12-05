@@ -1163,7 +1163,7 @@ try {
   } catch (e2) { renderer.setRenderTarget(null); }
 } catch (e) { /* reflections optional */ }
 
-const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x6a7550), 0.98); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(srgb(0xdbe5f5), srgb(0x6a7550), 1.08); scene.add(hemi);
 const sun = new THREE.DirectionalLight(srgb(0xffe2b8), 2.6);
 sun.castShadow = true;
 const shSize = SET.quality === 'high' ? 2560 : 1024;
@@ -2141,7 +2141,7 @@ if (OSM_ON) (function () {
   }
   /* ground surfaces: sand/gravel run-offs, tarmac areas, water, and the roads */
   const sand = [], tar = [], water = [], roadsA = [], roadsM = [], roadsD = [];
-  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xb9a67b) : a[0] === 'w' ? rgb(0x57859c) : rgb(0xaeafb4), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
+  D.area.forEach((a) => { const p = pts2(a[1]); if (p.length < 3) return; const g = flatPoly(p, a[0] === 'w' ? -0.2 : a[0] === 's' ? 0.03 : 0.05, a[0] === 's' ? rgb(0xb9a67b) : a[0] === 'w' ? rgb(0x57859c) : rgb(0xc6c7cc), false, a[0] !== 'w'); if (g) (a[0] === 's' ? sand : a[0] === 'w' ? water : tar).push(g); });
   const roadPieces = (f, w) => {                                    // a road is cut where it would run over the track (crossings, junctions), so it can never be drawn on the asphalt
     const p = pts2(f), out = []; let cur = [];
     const flush = () => { if (cur.length >= 2) { const o = []; cur.forEach((q) => o.push(q[0], q[1])); out.push(o); } cur = []; };
@@ -3413,6 +3413,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v70</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v71</div>
 </body>
 </html>
