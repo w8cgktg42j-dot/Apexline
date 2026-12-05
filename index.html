@@ -470,7 +470,7 @@ const CAR_SPECS = [
   },
   {
     id: 'veyron', name: 'Bugatti Veyron 16.4', tag: 'Hypersportwagen', color: 0x2a2f3a, accent: 0xb7792f, model: 'veyron', remote: true, credit: '2009 Bugatti Veyron 16.4 - OUTPISTON (CC BY-NC-SA 4.0)',
-    drive: 'awd', awdF: 0.4, h: 0.5,
+    lat: 0.566, pfade: 0.217, drive: 'awd', awdF: 0.4, h: 0.5,
     mass: 1963, Iz: 2663, a: 1.273, b: 1.435, mu: 1.845, power: 662400, maxDrive: 22152,
     drag: 0.44, downforce: 0.5, brakeF: 40864, brakeBias: 0.65,
     gearTops: [80, 139, 198, 257, 321, 407], redline: 7000, sound: 'w16', stats: [5, 4, 3]
@@ -484,14 +484,14 @@ const CAR_SPECS = [
   },
   {
     id: 'gt2rs', name: 'Porsche 911 GT2 RS', tag: 'Supersportwagen', color: 0xd9dde2, accent: 0x111111, model: 'gt2rs', remote: true, credit: 'Porsche 911 GT2 RS Weissach (private)',
-    drive: 'rwd', h: 0.47,
+    lat: 0.632, pfade: 0.196, drive: 'rwd', h: 0.47,
     mass: 1470, Iz: 1618, a: 1.146, b: 1.293, mu: 1.845, power: 463500, maxDrive: 14898,
     drag: 0.531, downforce: 0.6, brakeF: 30589, brakeBias: 0.65,
     gearTops: [85, 136, 187, 238, 289, 340], redline: 8000, sound: 'flat6', snd: { turbo: 0.8, pop: 0.5 }, stats: [5, 4, 3]
   },
   {
     id: 'viper', name: 'Dodge Viper ACR', tag: 'Supersportwagen', color: 0xd9dde2, accent: 0x111111, model: 'viper', remote: true, credit: 'Dodge Viper ACR (private)',
-    drive: 'rwd', h: 0.46,
+    lat: 0.557, drive: 'rwd', h: 0.46,
     mass: 1643, Iz: 1848, a: 1.159, b: 1.307, mu: 1.859, power: 432900, maxDrive: 13835,
     drag: 0.842, downforce: 0.7, brakeF: 34450, brakeBias: 0.65,
     gearTops: [71, 114, 157, 200, 242, 285], redline: 8000, sound: 'v10', snd: { rs: 0.8, pitch: 0.95, hm: 1.1, pop: 0.5 }, stats: [5, 4, 3]
@@ -512,7 +512,7 @@ const CAR_SPECS = [
   },
   {
     id: 'jetta', name: 'VW Jetta GLI', tag: 'Sportlimousine', color: 0x8e969e, accent: 0x111111, model: 'jetta', remote: true, credit: '2025 Volkswagen Jetta GLI - Ddiaz Design (CC BY-NC-SA 4.0)',
-    drive: 'fwd', h: 0.55, vlim: 203,
+    lat: 0.534, drive: 'fwd', h: 0.55, vlim: 203,
     mass: 1577, Iz: 2064, a: 1.25, b: 1.41, mu: 1.516, power: 153000, maxDrive: 7812,
     drag: 0.36, downforce: 0.1, brakeF: 26963, brakeBias: 0.65,
     gearTops: [47, 76, 108, 140, 173, 203], redline: 6500, sound: 'i4', snd: { turbo: 0.5 }, stats: [2, 3, 4]
@@ -540,21 +540,21 @@ const CAR_SPECS = [
   },
   {
     id: 'elantra', name: 'Hyundai Elantra N', tag: 'Sportlimousine', color: 0x8c9fc9, accent: 0x111111, model: 'elantra', remote: true, credit: 'Hyundai Elantra N (2026) - geyges (Sketchfab Standard)',
-    drive: 'fwd', h: 0.55, vlim: 250,
+    lat: 0.519, drive: 'fwd', h: 0.55, vlim: 250,
     mass: 1570, Iz: 2144, a: 1.277, b: 1.44, mu: 1.595, power: 236900, maxDrive: 31937,
     drag: 0.42, downforce: 0.15, brakeF: 28252, brakeBias: 0.65,
     gearTops: [58, 97, 135, 175, 215, 250], redline: 6800, sound: 'i4', snd: { turbo: 0.5 }, stats: [3, 4, 4]
   },
   {
     id: 'ioniq5n', name: 'Hyundai Ioniq 5 N', tag: 'Elektro-Sport', color: 0x8c9fc9, accent: 0xe8eef5, model: 'ioniq5n', remote: true, credit: 'Hyundai Ioniq 5 N (2025) - geyges (Sketchfab Standard)',
-    drive: 'awd', awdF: 0.45, h: 0.55, vlim: 260,
+    lat: 0.689, pfade: 0.056, drive: 'awd', awdF: 0.45, h: 0.55, vlim: 260,
     mass: 2290, Iz: 3780, a: 1.404, b: 1.583, mu: 1.446, power: 430200, maxDrive: 19637,
     drag: 0.432, downforce: 0.3, brakeF: 37364, brakeBias: 0.65,
     gearTops: [260], redline: 14000, sound: 'ev', stats: [5, 3, 3]
   },
   {
     id: 'su7', name: 'Xiaomi SU7 Ultra', tag: 'Elektro-Hypersport', color: 0xe0707a, accent: 0x111111, model: 'su7', remote: true, credit: 'Xiaomi SU7 Ultra (2025) - geyges (Sketchfab Standard)',
-    drive: 'awd', awdF: 0.28, h: 0.5, vlim: 350,
+    pfade: 0.465, drive: 'awd', awdF: 0.28, h: 0.5, vlim: 350,
     mass: 2435, Iz: 4043, a: 1.408, b: 1.588, mu: 1.683, power: 1308698, maxDrive: 52249,
     drag: 0.282, downforce: 0.5, brakeF: 46220, brakeBias: 0.65,
     gearTops: [350], redline: 14000, sound: 'ev', stats: [5, 4, 3]
@@ -649,7 +649,7 @@ function stepCar(c, inp, surfMu, dt) {
   if (inp.throttle > 0.01) {
     if (c.vx < -0.8) { brake = Math.max(brake, 0.6); }
     else {
-      Fdrive = inp.throttle * Math.min(s.power / Math.max(c.vx, 4.5), s.maxDrive);
+      Fdrive = inp.throttle * Math.min(s.power * (1 - (s.pfade || 0) * Math.sin(Math.PI * clamp((c.vx - 20) / (Math.max(...s.gearTops) / 3.6 - 20), 0, 1))) / Math.max(c.vx, 4.5), s.maxDrive);   // pfade: real cars deliver less than peak power in the mid-speed range (shift losses, heat, battery sag); top speed is unaffected
       if (s.vlim) Fdrive *= clamp((s.vlim / 3.6 - c.vx) / 3, 0, 1);            // electronic top-speed limiter (EVs, limited road cars)
     }
   }
@@ -3430,6 +3430,6 @@ if (GRAIN) try {
 
 })();
 </script>
-<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v73</div>
+<div id="verTag" style="position:fixed;left:8px;bottom:4px;z-index:5;font:600 11px/1 sans-serif;color:#fff;opacity:.45;pointer-events:none">v74</div>
 </body>
 </html>
